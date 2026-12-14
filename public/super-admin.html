@@ -56,7 +56,7 @@ async function load(force=false){if(loadingPromise)return loadingPromise;if(load
 <div id="device-help" class="device-panel" hidden><p class="device-caption">目前支援以 8 碼裝置 ID 查詢；目前列出已預註冊裝置，其他狀態與進階篩選待串接。</p></div>
 <div id="device-create-panel" class="device-panel" hidden><h3>新增裝置</h3><p class="device-caption">系統建立 8 碼裝置 ID；裝置名稱於綁定專案時設定。</p><form id="device-create-form"><label for="device-password">裝置密碼</label><input id="device-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="至少 8 個字元"><div class="device-tools" style="margin-top:14px"><button id="device-submit" class="device-btn primary" type="submit">建立裝置</button><button id="device-cancel" class="device-btn" type="button">取消</button></div></form><p id="device-create-status" class="device-message" role="status" aria-live="polite"></p></div>
 <div id="device-results" class="device-results" aria-live="polite"><p class="device-empty">正在載入裝置清單…</p></div>
-<div id="device-detail" class="device-panel" hidden><h3>裝置設定</h3><p id="device-detail-status" class="device-message" role="status"></p><table style="width:100%;text-align:left;margin:12px 0"><tbody><tr><th>指令發送</th><td id="test-send">尚未發送</td></tr><tr><th>ESP32 領取</th><td id="test-claim">—</td></tr><tr><th>執行回報</th><td id="test-report">—</td></tr><tr><th>測試結果</th><td id="test-result">等待測試</td></tr></tbody></table><div class="device-tools"><button id="device-unlock-test" class="device-btn primary" type="button">開鎖測試</button><button id="device-test-cancel" class="device-btn danger" type="button" disabled>取消指令發送</button><button id="device-delete" class="device-btn danger" type="button">刪除裝置</button><button id="device-close-detail" class="device-btn" type="button">關閉</button></div><p id="device-delete-status" class="device-message" role="status" aria-live="polite"></p></div>
+<div id="device-detail" class="device-panel" hidden><h3>裝置設定</h3><p id="device-detail-status" class="device-message" role="status"></p><div id="device-live-summary" style="display:flex;gap:12px;flex-wrap:wrap"><strong id="live-network">連線尚未驗證</strong><strong id="live-heartbeat">心跳尚未收到</strong><strong>鎖具尚未確認</strong></div><table style="width:100%;text-align:left;margin:12px 0"><tbody><tr><th>最後心跳</th><td id="live-last">—</td></tr><tr><th>實體鎖具</th><td>尚未確認（現行韌體不支援）</td></tr><tr><th>指令發送</th><td id="test-send">尚未發送</td></tr><tr><th>ESP32 領取</th><td id="test-claim">—</td></tr><tr><th>執行回報</th><td id="test-report">—</td></tr><tr><th>測試結果</th><td id="test-result">等待測試</td></tr></tbody></table><div class="device-tools"><button id="device-unlock-test" class="device-btn primary" type="button">開鎖測試</button><button id="device-test-cancel" class="device-btn danger" type="button" disabled>取消指令發送</button><button id="device-delete" class="device-btn danger" type="button">刪除裝置</button><button id="device-close-detail" class="device-btn" type="button">關閉</button></div><p id="device-delete-status" class="device-message" role="status" aria-live="polite"></p></div>
 <script>
 (()=>{
 const el=id=>document.getElementById(id),results=el('device-results'),search=el('device-search');let view='list',found=null,devices=[],requested=0,listError='',limited=false,selectedDeviceId=null,loading=true;
@@ -75,10 +75,10 @@ function render(){
   const sym=document.createElement('span');sym.className='device-symbol';sym.textContent='▣';
   const info=document.createElement('div');info.className='device-info';
   const title=document.createElement('strong');title.textContent=device.device_id;
-  const meta=document.createElement('small');meta.textContent='登錄狀態：'+device.registration_status+' · 實體連線尚未驗證';
+  const meta=document.createElement('small');meta.dataset.liveId=device.device_id;meta.dataset.registration=device.registration_status;meta.textContent='登錄狀態：'+device.registration_status+' · 心跳尚未驗證';
   info.append(title,meta);
   const btn=document.createElement('button');btn.type='button';btn.className='device-btn';btn.textContent='裝置設定 →';
-  btn.addEventListener('click',()=>{selectedDeviceId=device.device_id;el('device-delete-status').textContent='';el('device-detail-status').textContent='裝置 '+device.device_id+'｜'+meta.textContent;show('device-detail',true);el('device-detail').scrollIntoView({behavior:'smooth',block:'nearest'})});
+  btn.addEventListener('click',()=>{selectedDeviceId=device.device_id;el('device-delete-status').textContent='';el('device-detail-status').textContent='裝置 '+device.device_id+'｜'+meta.textContent;show('device-detail',true);resetLive();refreshLive();el('device-detail').scrollIntoView({behavior:'smooth',block:'nearest'})});
   row.append(sym,info,btn);wrap.append(row)
  }
  results.append(wrap)
@@ -100,6 +100,30 @@ el('device-cancel').addEventListener('click',()=>{show('device-create-panel',fal
 el('device-close-detail').addEventListener('click',()=>{selectedDeviceId=null;show('device-detail',false)});
 // Real command API: server is authoritative; never report success from a click alone.
 let activeTest=null;
+let liveBusy=false;
+function resetLive(){
+ el('live-network').textContent='連線尚未驗證';el('live-heartbeat').textContent='心跳尚未收到';el('live-last').textContent='—';
+ if(activeTest?.device===selectedDeviceId)paint(activeTest);
+ else {el('test-send').textContent='尚未發送';el('test-claim').textContent='—';el('test-report').textContent='—';el('test-result').textContent='等待測試';el('device-test-cancel').disabled=true;}
+}
+async function refreshLive(){
+ if(liveBusy||document.hidden||results.getClientRects().length===0)return;
+ const nodes=[...results.querySelectorAll('[data-live-id]')],ids=[...new Set([...nodes.map(n=>n.dataset.liveId),selectedDeviceId].filter(Boolean))];
+ if(!ids.length)return;liveBusy=true;
+ try{
+ const rows=[];let serverTime;
+ for(let i=0;i<ids.length;i+=50){
+ const r=await fetch('/api/admin/devices/heartbeat-status?ids='+encodeURIComponent(ids.slice(i,i+50).join(',')),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error('HTTP '+r.status);rows.push(...d.rows);serverTime=d.server_time;
+ }
+ const map=new Map(rows.map(x=>[x.device_id,x]));
+ function state(x){if(!x?.last_seen_at)return ['尚未驗證','尚未收到','#94a3b8'];const age=Date.parse(serverTime)-Date.parse(x.last_seen_at);return x.online?['連線正常',age>60000?'心跳延遲':'心跳正常',age>60000?'#facc15':'#4ade80']:['連線逾時','心跳逾時','#f87171'];}
+ for(const n of results.querySelectorAll('[data-live-id]')){if(!map.has(n.dataset.liveId))continue;const a=state(map.get(n.dataset.liveId));n.textContent='登錄狀態：'+n.dataset.registration+' · '+a[0]+' · '+a[1];n.style.color=a[2];}
+ if(selectedDeviceId&&map.has(selectedDeviceId)){const x=map.get(selectedDeviceId),a=state(x);el('live-network').textContent=a[0];el('live-heartbeat').textContent=a[1];el('live-network').style.color=a[2];el('live-heartbeat').style.color=a[2];el('live-last').textContent=x.last_seen_at?new Date(x.last_seen_at).toLocaleString():'—';}
+ }catch(e){for(const n of results.querySelectorAll('[data-live-id]')){n.textContent='登錄狀態：'+n.dataset.registration+' · 監控讀取異常';n.style.color='#facc15';}el('live-network').textContent='監控讀取異常';el('live-heartbeat').textContent='心跳狀態未確認';el('live-last').textContent='—';}
+ finally{liveBusy=false;}
+}
+setInterval(refreshLive,10000);
+
 const cancelBtn=el('device-test-cancel'),testBtn=el('device-unlock-test');
 const terminal=t=>['completed','expired','cancelled','failed','network'].includes(t.state);
 function paint(t){
