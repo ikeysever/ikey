@@ -552,7 +552,9 @@ app.post('/api/admin/accounts/action',requireProjectUser,async(req,res)=>{
 });
 // System announcements: public reads and authenticated super-admin management.
 const { createAnnouncementRouter } = require('./gen3-auth/announcement-router');
-app.use('/api', createAnnouncementRouter(authStore));
+const announcementRouter=createAnnouncementRouter(authStore);
+app.use('/api', announcementRouter);
+for(const layer of announcementRouter.stack||[]){if(layer.route)for(const method of Object.keys(layer.route.methods))adminMonitor.register(method,'/api'+layer.route.path);}
 app.use('/api', (_req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND' }));
 // Guard management HTML on the server as well as the navigation. Static assets
 // are not authorization boundaries; every management API must verify its own actor.
