@@ -36,7 +36,8 @@ Preferences prefs;
 String ssid, pass, token;
 bool ap=false, connecting=false, scanActive=false, routes=false;
 unsigned long connectAt=0, retryAt=0, pollAt=0, authAt=0, scanAt=0, scanQuietUntil=0, bootAt=0;
-bool bootHeld=false;
+bool bootHeld=false, forcedPortal=false;
+unsigned long apRetryAt=0;
 bool ntpStarted=false, timeReady=false;
 unsigned long ntpAt=0, ntpLogAt=0, ntpRetryAt=0, signedTimeAt=0;
 const unsigned long SIGNED_TIME_RETRY_MS=30000, NTP_FALLBACK_AFTER_MS=15000;
@@ -133,7 +134,8 @@ void registerRoutes(){
   String s=web.arg("ssid"),p=web.arg("password");
   if(s.isEmpty()){web.send(400,"text/plain","SSID required");return;}
   prefs.putString("ssid",s);prefs.putString("password",p);
-  ssid=s;pass=p;token="";
+  ssid=s;pass=p;token="";forcedPortal=false;
+  WiFi.disconnect(false,false);
   scanActive=false;WiFi.scanDelete();scanQuietUntil=millis()+1500;
   retryAt=0;connecting=false;
   web.send(200,"text/plain; charset=utf-8","已儲存設定，正在連線；請觀察序列監控。");
@@ -144,9 +146,12 @@ void registerRoutes(){
 
 void beginAP(){
  if(ap)return;
+ if(apRetryAt && millis()-apRetryAt<3000)return;
+ apRetryAt=millis();
+ if(strlen(AP_PASSWORD)<8 || strlen(AP_PASSWORD)>63){Serial.println("[PORTAL] Invalid AP password length (8-63 required)");return;}
  WiFi.mode(WIFI_AP_STA);WiFi.setSleep(false);
  String name="iKey-Setup-"+String(DEVICE_ID);
- if(!WiFi.softAP(name.c_str(),AP_PASSWORD)){Serial.println("[PORTAL] AP FAILED");return;}
+ if(!WiFi.softAP(name.c_str(),AP_PASSWORD,1,0,4)){Serial.println("[PORTAL] AP FAILED");return;}
  registerRoutes();web.begin();dns.start(53,"*",WiFi.softAPIP());ap=true;
  Serial.printf("[PORTAL] AP %s READY\n",name.c_str());
  Serial.printf("[PORTAL] Open http://%s\n",WiFi.softAPIP().toString().c_str());
@@ -315,8 +320,9 @@ void loop(){
  if(ap){dns.processNextRequest();web.handleClient();}
  if(digitalRead(0)==LOW){
   if(!bootAt)bootAt=millis();
-  if(!bootHeld && millis()-bootAt>=5000){bootHeld=true;beginAP();}
+  if(!bootHeld && millis()-bootAt>=5000){bootHeld=true;forcedPortal=true;connecting=false;WiFi.disconnect(false,false);token="";Serial.println("[PORTAL] Manual setup requested");beginAP();}
  }else{bootAt=0;bootHeld=false;}
+ if(forcedPortal){if(!ap)beginAP();delay(5);return;}
  if(WiFi.status()==WL_CONNECTED){
   if(connecting){
    connecting=false;token="";ntpStarted=false;timeReady=false;
@@ -324,7 +330,7 @@ void loop(){
     WiFi.localIP().toString().c_str(),WiFi.RSSI());
   }
   updateClock();
-  if(ap && !scanActive && !connecting)endAP();
+  if(ap && !forcedPortal && !scanActive && !connecting)endAP();
   if(!timeReady){
    // Never bypass TLS certificate verification when the clock is invalid.
   }else if(token.isEmpty()){
@@ -336,10 +342,10 @@ void loop(){
  }else{
   ntpStarted=false;timeReady=false;
   if(connecting && millis()-connectAt>=CONNECT_TIMEOUT){
-   connecting=false;Serial.printf("[WIFI] Timeout, status=%d\n",(int)WiFi.status());beginAP();
+   connecting=false;WiFi.disconnect(false,false);Serial.printf("[WIFI] Timeout, status=%d\n",(int)WiFi.status());beginAP();
   }
   if(!ap && !connecting)beginAP();
-  if(!ssid.isEmpty() && !connecting && !scanActive &&
+  if(!ssid.isEmpty() && !connecting && !scanActive && (!ap || WiFi.softAPgetStationNum()==0) &&
      (!retryAt||millis()-retryAt>=RETRY_MS))startSTA();
   if(ap && WiFi.softAPIP()==IPAddress(0,0,0,0)){ap=false;beginAP();}
  }
