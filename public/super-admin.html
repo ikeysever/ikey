@@ -108,6 +108,10 @@ function resetLive(){
  if(activeTest?.device===selectedDeviceId)paint(activeTest);
  else {el('test-send').textContent='尚未發送';el('test-claim').textContent='—';el('test-report').textContent='—';deviceLoading(el('test-result'),false);deviceLoading(testBtn,false);deviceLoading(cancelBtn,false);cancelBtn.textContent='取消指令發送';el('test-result').textContent='等待測試';el('test-result').style.color='#94a3b8';el('device-test-cancel').disabled=true;}
 }
+const deviceSounds={pending:'上傳中',claimed:'綁定中',completed:'上傳成功',expired:'連線異常',cancelled:'櫃門關閉',failed:'上傳失敗',network:'連線異常',offline:'連線異常',online:'綁定成功'};
+let deviceAudio=null;
+function playDeviceSound(event){try{if(!deviceSounds[event])return;if(deviceAudio)deviceAudio.pause();deviceAudio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_'+deviceSounds[event]+'.wav'));deviceAudio.volume=.5;deviceAudio.play().catch(()=>{});}catch{}}
+const previousDeviceOnline=new Map();
 async function refreshLive(){
  if(liveBusy||document.hidden||results.getClientRects().length===0)return;
  const nodes=[...results.querySelectorAll('[data-live-id]')],ids=[...new Set([...nodes.map(n=>n.dataset.liveId),selectedDeviceId].filter(Boolean))];
@@ -118,6 +122,7 @@ async function refreshLive(){
  const r=await fetch('/api/admin/devices/heartbeat-status?ids='+encodeURIComponent(ids.slice(i,i+50).join(',')),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error('HTTP '+r.status);rows.push(...d.rows);serverTime=d.server_time;
  }
  const map=new Map(rows.map(x=>[x.device_id,x]));
+ let offline=false,online=false;for(const x of rows){if(!x.last_seen_at||typeof x.online!=='boolean')continue;const prev=previousDeviceOnline.get(x.device_id);if(prev===true&&!x.online)offline=true;if(prev===false&&x.online)online=true;previousDeviceOnline.set(x.device_id,x.online);}if(offline)playDeviceSound('offline');else if(online)playDeviceSound('online');
  function state(x){if(!x?.last_seen_at)return ['尚無連線紀錄','尚未收到心跳','#94a3b8'];const age=Date.parse(serverTime)-Date.parse(x.last_seen_at);return x.online?['連線正常',age>60000?'心跳延遲':'心跳正常',age>60000?'#facc15':'#4ade80']:['連線逾時','心跳逾時','#f87171'];}
  for(const n of results.querySelectorAll('[data-live-id]')){if(!map.has(n.dataset.liveId))continue;const a=state(map.get(n.dataset.liveId));n.textContent='登錄狀態：'+n.dataset.registration+' · '+a[0]+' · '+a[1];n.style.color=a[2];}
  if(selectedDeviceId&&map.has(selectedDeviceId)){const x=map.get(selectedDeviceId),a=state(x);el('live-network').textContent=a[0];el('live-heartbeat').textContent=a[1];el('live-network').style.color=a[2];el('live-heartbeat').style.color=a[2];el('live-last').textContent=x.last_seen_at?new Date(x.last_seen_at).toLocaleString():'—';}
@@ -130,6 +135,7 @@ const cancelBtn=el('device-test-cancel'),testBtn=el('device-unlock-test');
 const terminal=t=>['completed','expired','cancelled','failed','network'].includes(t.state);
 function deviceLoading(node,on){node.classList.toggle('device-loading',on);node.setAttribute('aria-busy',String(on))}
 function paint(t){
+ if(t.lastSoundState!==t.state){t.lastSoundState=t.state;playDeviceSound(t.state);}
  if(selectedDeviceId!==t.device)return;
  el('test-send').textContent=t.command?'已發送':t.state==='failed'?'發送失敗':t.state==='network'?'發送結果未確認':'發送中';
  el('test-claim').textContent=t.claimed?'已領取':t.state==='pending'?'等待領取':'—';
@@ -147,7 +153,6 @@ testBtn.addEventListener('click',async()=>{
  const r=await fetch('/api/serial-test/admin/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:t.device})});
  const d=await r.json();if(!r.ok||!d.success){t.state='failed';return;}
  t.command=d.command_id;t.state=d.status;paint(t);
- if(t.command&&t.state==='pending'){try{const audio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_上傳中.wav'));audio.volume=0.5;audio.play().catch(()=>{});}catch{}}
  for(let i=0;i<24&&!terminal(t);i++){
  await new Promise(resolve=>setTimeout(resolve,2500));if(terminal(t))break;
  const q=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(t.command),{credentials:'same-origin',cache:'no-store'});
