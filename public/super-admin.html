@@ -17,6 +17,7 @@
 <div id="loading" class="loading" role="status">正在驗證登入狀態…</div>
 <section id="account-empty-page" class="device-page" hidden>
 <style>
+#device-live-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}#device-live-summary>div{padding:14px;border:1px solid #34485f;border-radius:10px;background:#17263a}#device-live-summary small{display:block;color:#a9bfd5;margin-bottom:7px}#device-live-summary strong{color:#94a3b8}.device-test-note{padding:12px;border-radius:8px;background:#243044;color:#facc15}
 .admin-dashboard{margin:30px 0 22px}.admin-dashboard h2{font-size:24px;margin:0 0 8px;color:#f8fafc}.admin-dashboard p{color:#a6b2c5;margin:0 0 18px}
 .admin-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
 .admin-dashboard-card{font:inherit;text-align:left;display:flex;flex-direction:column;gap:9px;min-height:110px;border:1px solid #3c5770;border-radius:14px;background:rgba(20,31,52,.78);padding:20px;color:#f8fafc}
@@ -56,7 +57,7 @@ async function load(force=false){if(loadingPromise)return loadingPromise;if(load
 <div id="device-help" class="device-panel" hidden><p class="device-caption">目前支援以 8 碼裝置 ID 查詢；目前列出已預註冊裝置，其他狀態與進階篩選待串接。</p></div>
 <div id="device-create-panel" class="device-panel" hidden><h3>新增裝置</h3><p class="device-caption">系統建立 8 碼裝置 ID；裝置名稱於綁定專案時設定。</p><form id="device-create-form"><label for="device-password">裝置密碼</label><input id="device-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="至少 8 個字元"><div class="device-tools" style="margin-top:14px"><button id="device-submit" class="device-btn primary" type="submit">建立裝置</button><button id="device-cancel" class="device-btn" type="button">取消</button></div></form><p id="device-create-status" class="device-message" role="status" aria-live="polite"></p></div>
 <div id="device-results" class="device-results" aria-live="polite"><p class="device-empty">正在載入裝置清單…</p></div>
-<div id="device-detail" class="device-panel" hidden><h3>裝置設定</h3><p id="device-detail-status" class="device-message" role="status"></p><div id="device-live-summary" style="display:flex;gap:12px;flex-wrap:wrap"><strong id="live-network">連線尚未驗證</strong><strong id="live-heartbeat">心跳尚未收到</strong><strong>鎖具尚未確認</strong></div><table style="width:100%;text-align:left;margin:12px 0"><tbody><tr><th>最後心跳</th><td id="live-last">—</td></tr><tr><th>實體鎖具</th><td>尚未確認（現行韌體不支援）</td></tr><tr><th>指令發送</th><td id="test-send">尚未發送</td></tr><tr><th>ESP32 領取</th><td id="test-claim">—</td></tr><tr><th>執行回報</th><td id="test-report">—</td></tr><tr><th>測試結果</th><td id="test-result">等待測試</td></tr></tbody></table><div class="device-tools"><button id="device-unlock-test" class="device-btn primary" type="button">開鎖測試</button><button id="device-test-cancel" class="device-btn danger" type="button" disabled>取消指令發送</button><button id="device-delete" class="device-btn danger" type="button">刪除裝置</button><button id="device-close-detail" class="device-btn" type="button">關閉</button></div><p id="device-delete-status" class="device-message" role="status" aria-live="polite"></p></div>
+<div id="device-detail" class="device-panel" hidden><h3>裝置設定</h3><p id="device-detail-status" class="device-message" role="status"></p><div id="device-live-summary"><div><small>登錄狀態</small><strong id="live-registration">—</strong></div><div><small>網路連線</small><strong id="live-network">尚無連線紀錄</strong></div><div><small>裝置心跳</small><strong id="live-heartbeat">尚未收到心跳</strong></div><div><small>實體鎖具</small><strong style="color:#facc15">狀態未知</strong></div></div><h4>指令執行監控</h4><table style="width:100%;text-align:left;margin:12px 0"><tbody><tr><th>最後心跳</th><td id="live-last">—</td></tr><tr><th>實體鎖具</th><td>目前未提供實體鎖具狀態回報</td></tr><tr><th>指令發送</th><td id="test-send">尚未發送</td></tr><tr><th>ESP32 領取</th><td id="test-claim">—</td></tr><tr><th>執行回報</th><td id="test-report">—</td></tr><tr><th>測試結果</th><td id="test-result">等待測試</td></tr></tbody></table><p class="device-test-note">本次測試僅驗證序列埠指令，不會驅動實體鎖具。</p><div class="device-tools"><button id="device-unlock-test" class="device-btn primary" type="button">序列埠開鎖測試</button><button id="device-test-cancel" class="device-btn danger" type="button" disabled>取消指令發送</button><button id="device-delete" class="device-btn danger" type="button">刪除裝置</button><button id="device-close-detail" class="device-btn" type="button">關閉</button></div><p id="device-delete-status" class="device-message" role="status" aria-live="polite"></p></div>
 <script>
 (()=>{
 const el=id=>document.getElementById(id),results=el('device-results'),search=el('device-search');let view='list',found=null,devices=[],requested=0,listError='',limited=false,selectedDeviceId=null,loading=true;
@@ -75,10 +76,10 @@ function render(){
   const sym=document.createElement('span');sym.className='device-symbol';sym.textContent='▣';
   const info=document.createElement('div');info.className='device-info';
   const title=document.createElement('strong');title.textContent=device.device_id;
-  const meta=document.createElement('small');meta.dataset.liveId=device.device_id;meta.dataset.registration=device.registration_status;meta.textContent='登錄狀態：'+device.registration_status+' · 心跳尚未驗證';
+  const meta=document.createElement('small');meta.dataset.liveId=device.device_id;meta.dataset.registration=({pre_registered:'已預先登錄',active:'已啟用',disabled:'已停用',deleted:'已刪除'})[device.registration_status]||device.registration_status;meta.textContent='登錄狀態：'+meta.dataset.registration+' · 心跳尚未驗證';
   info.append(title,meta);
   const btn=document.createElement('button');btn.type='button';btn.className='device-btn';btn.textContent='裝置設定 →';
-  btn.addEventListener('click',()=>{selectedDeviceId=device.device_id;el('device-delete-status').textContent='';el('device-detail-status').textContent='裝置 '+device.device_id+'｜'+meta.textContent;show('device-detail',true);resetLive();refreshLive();el('device-detail').scrollIntoView({behavior:'smooth',block:'nearest'})});
+  btn.addEventListener('click',()=>{selectedDeviceId=device.device_id;el('live-registration').textContent=meta.dataset.registration;el('live-registration').style.color=device.registration_status==='pre_registered'||device.registration_status==='active'?'#4ade80':'#94a3b8';el('device-delete-status').textContent='';el('device-detail-status').textContent='裝置 '+device.device_id+'｜'+meta.textContent;show('device-detail',true);resetLive();refreshLive();el('device-detail').scrollIntoView({behavior:'smooth',block:'nearest'})});
   row.append(sym,info,btn);wrap.append(row)
  }
  results.append(wrap)
@@ -102,9 +103,9 @@ el('device-close-detail').addEventListener('click',()=>{selectedDeviceId=null;sh
 let activeTest=null;
 let liveBusy=false;
 function resetLive(){
- el('live-network').textContent='連線尚未驗證';el('live-heartbeat').textContent='心跳尚未收到';el('live-last').textContent='—';
+ el('live-network').textContent='尚無連線紀錄';el('live-heartbeat').textContent='尚未收到心跳';el('live-last').textContent='無紀錄';el('live-network').style.color='#94a3b8';el('live-heartbeat').style.color='#94a3b8';
  if(activeTest?.device===selectedDeviceId)paint(activeTest);
- else {el('test-send').textContent='尚未發送';el('test-claim').textContent='—';el('test-report').textContent='—';el('test-result').textContent='等待測試';el('device-test-cancel').disabled=true;}
+ else {el('test-send').textContent='尚未發送';el('test-claim').textContent='—';el('test-report').textContent='—';el('test-result').textContent='等待測試';el('test-result').style.color='#94a3b8';el('device-test-cancel').disabled=true;}
 }
 async function refreshLive(){
  if(liveBusy||document.hidden||results.getClientRects().length===0)return;
@@ -116,7 +117,7 @@ async function refreshLive(){
  const r=await fetch('/api/admin/devices/heartbeat-status?ids='+encodeURIComponent(ids.slice(i,i+50).join(',')),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error('HTTP '+r.status);rows.push(...d.rows);serverTime=d.server_time;
  }
  const map=new Map(rows.map(x=>[x.device_id,x]));
- function state(x){if(!x?.last_seen_at)return ['尚未驗證','尚未收到','#94a3b8'];const age=Date.parse(serverTime)-Date.parse(x.last_seen_at);return x.online?['連線正常',age>60000?'心跳延遲':'心跳正常',age>60000?'#facc15':'#4ade80']:['連線逾時','心跳逾時','#f87171'];}
+ function state(x){if(!x?.last_seen_at)return ['尚無連線紀錄','尚未收到心跳','#94a3b8'];const age=Date.parse(serverTime)-Date.parse(x.last_seen_at);return x.online?['連線正常',age>60000?'心跳延遲':'心跳正常',age>60000?'#facc15':'#4ade80']:['連線逾時','心跳逾時','#f87171'];}
  for(const n of results.querySelectorAll('[data-live-id]')){if(!map.has(n.dataset.liveId))continue;const a=state(map.get(n.dataset.liveId));n.textContent='登錄狀態：'+n.dataset.registration+' · '+a[0]+' · '+a[1];n.style.color=a[2];}
  if(selectedDeviceId&&map.has(selectedDeviceId)){const x=map.get(selectedDeviceId),a=state(x);el('live-network').textContent=a[0];el('live-heartbeat').textContent=a[1];el('live-network').style.color=a[2];el('live-heartbeat').style.color=a[2];el('live-last').textContent=x.last_seen_at?new Date(x.last_seen_at).toLocaleString():'—';}
  }catch(e){for(const n of results.querySelectorAll('[data-live-id]')){n.textContent='登錄狀態：'+n.dataset.registration+' · 監控讀取異常';n.style.color='#facc15';}el('live-network').textContent='監控讀取異常';el('live-heartbeat').textContent='心跳狀態未確認';el('live-last').textContent='—';}
@@ -131,7 +132,8 @@ function paint(t){
  el('test-send').textContent=t.command?'已發送':t.state==='failed'?'發送失敗':t.state==='network'?'發送結果未確認':'發送中';
  el('test-claim').textContent=t.claimed?'已領取':t.state==='pending'?'等待領取':'—';
  el('test-report').textContent=t.state==='completed'?'SERIAL_PRINTED':'—';
- el('test-result').textContent=({sending:'正在發送',pending:'正在開鎖測試',claimed:'等待執行回報',completed:'開鎖測試成功（僅印字）',expired:'回報逾時',cancelled:'已取消發送',failed:'指令發送失敗',network:'連線異常／結果未確認'})[t.state];
+ el('test-result').textContent=({sending:'正在發送',pending:'指令已排入佇列，等待裝置領取',claimed:'等待執行回報',completed:'序列埠測試成功，未執行實體開鎖',expired:'回報逾時',cancelled:'已取消發送',failed:'指令發送失敗',network:'連線異常／結果未確認'})[t.state];
+ el('test-result').style.color=({sending:'#67d8ed',pending:'#facc15',claimed:'#67d8ed',completed:'#4ade80',expired:'#f87171',cancelled:'#94a3b8',failed:'#f87171',network:'#fb923c'})[t.state]||'#94a3b8';
  cancelBtn.disabled=t.state!=='pending'||t.cancelling;
 }
 testBtn.addEventListener('click',async()=>{
