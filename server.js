@@ -8,7 +8,7 @@ const {physicalUnlockUnavailable} = require('./lib/physical-unlock');
 app.disable('x-powered-by');
 // LINE webhook requires raw request bytes for HMAC verification.
 let lineService, lineMenuService;
-require('./lib/line-ingress').mountLineIngress(app, { getService: () => lineService, getMenuService: () => lineMenuService });
+require('./lib/line-ingress').mountLineIngress(app, { getService: () => lineService, getMenuService: () => lineMenuService, getUnlockJobs: () => lineUnlockJobs });
 app.use(express.json({ limit: '16kb' }));
 // Server-side API request timing and per-minute counts; no credentials or payloads logged.
 const requestMinuteStats = new Map();
@@ -175,6 +175,8 @@ require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requ
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
 lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore);
+const lineUnlockJobs=process.env.IKEY_LINE_UNLOCK_JOBS==='true'&&process.env.IKEY_STORAGE_BACKEND==='supabase'&&lineMenuService.enabled()
+  ?require('./lib/line-unlock-jobs').createLineUnlockJobs(authStore,lineMenuService):null;
 require('./lib/line-binding-router').mountLineBindingRoutes(app,{service:lineService,requireUser:requireProjectUser,csrfSecret:process.env.IKEY_LINE_TRUST_SECRET||process.env.IKEY_LINE_CODE_SECRET});
 require('./lib/line-notification-preferences-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 app.get('/api/projects',requireProjectUser,async(req,res)=>{
@@ -586,6 +588,7 @@ app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }))
 app.use((_err, _req, res, _next) => res.status(400).json({ ok: false, code: 'BAD_REQUEST' }));
 
 if (require.main === module) {
+  lineUnlockJobs?.start();
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => console.log('iKey 3.1 API listening on ' + port));
 }
