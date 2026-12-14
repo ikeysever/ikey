@@ -8,6 +8,7 @@
  const unlock=$('quick-request-unlock');
  const checked=new Set();
  const setStatus=s=>{status.textContent=s};
+ const playQueued=()=>{try{const audio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_上傳中.wav'));audio.volume=0.5;audio.play().catch(()=>{});}catch{}};
  const request=async url=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!r.ok||data.success!==true)throw Error(data.message||'無法取得資料');return data};
  const scoped=()=>devices.filter(d=>d.project_id===project.value);
  const key=d=>d.project_id+':'+d.device_id;
@@ -102,15 +103,17 @@
   unlockPending=true;update();
   const messages=[];
   try{
+   let queued=false;
    for(const d of targets){
     setStatus('正在確認 '+d.device_id+' 的開鎖請求…');
     try{
      const response=await fetch('/api/projects/'+encodeURIComponent(d.project_id)+'/devices/'+encodeURIComponent(d.device_id)+'/unlock',{method:'POST',credentials:'same-origin'});
      const result=await response.json();
+     if(response.status===202&&result.code==='COMMAND_QUEUED')queued=true;
      messages.push(d.device_id+'：'+(result.message||result.code||'尚未取得執行回報'));
     }catch{messages.push(d.device_id+'：無法確認請求結果');}
    }
-   setStatus(messages.join(' ｜ '));
+   setStatus(messages.join(' ｜ '));if(queued)playQueued();
   }finally{unlockPending=false;update();}
  });
  submit.addEventListener('click',async()=>{
@@ -123,7 +126,7 @@
    const r=await fetch('/api/serial-test/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:d.project_id,device_id:d.device_id})});
    const data=await r.json();
    if(!r.ok||!data.success)throw Error(data.code||'建立失敗');
-   const id=data.command_id;
+   const id=data.command_id;if(id&&data.status==='pending')playQueued();
    setStatus('已建立測試指令，等待 ESP32 印字回報…');
    for(let i=0;i<16;i++){
     await new Promise(resolve=>setTimeout(resolve,2500));
