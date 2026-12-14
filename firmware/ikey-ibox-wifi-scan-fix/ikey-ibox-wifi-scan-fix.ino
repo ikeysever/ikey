@@ -306,7 +306,7 @@ bool physicalUnlock(){
  return false;
 }
 void poll(){
- String response;int code=request("/api/device/serial-test/next","GET","",response,true);
+ String response;int code=request("/api/device/commands/next","GET","",response,true);
  if(code==204)return;
  if(code==401||code==403){token="";Serial.printf("[POLL] HTTP %d\n",code);return;}
  if(code!=200){Serial.printf("[POLL] HTTP %d\n",code);return;}
