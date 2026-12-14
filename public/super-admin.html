@@ -26,7 +26,7 @@
 <div class="admin-dashboard"><h2>系統管理控制台</h2><p>選擇管理項目，裝置管理功能維持原有操作。</p><div class="admin-dashboard-grid">
 <button class="admin-dashboard-card" id="admin-open-devices" type="button"><strong>▣ 裝置管理</strong><small>裝置搜尋、預註冊及設定</small></button>
 <button class="admin-dashboard-card" id="admin-open-accounts" type="button"><strong>♙ 帳號與權限</strong><small>查詢真實帳號與角色</small></button>
-<button class="admin-dashboard-card" id="admin-open-announcements" type="button"><strong>▤ 系統公告</strong><small>公告新增、編輯、預覽、優先級與發布狀態</small></button>
+<button class="admin-dashboard-card" id="monitor-api" type="button"><strong>API 序列監控</strong><small>全系統 API 健康監測</small></button><button class="admin-dashboard-card" id="monitor-unlocks" type="button"><strong>開鎖監控</strong><small>即時指令及執行狀態</small></button><button class="admin-dashboard-card" id="admin-open-announcements" type="button"><strong>▤ 系統公告</strong><small>公告新增、編輯、預覽、優先級與發布狀態</small></button>
 
 
 
@@ -162,4 +162,19 @@ window.addEventListener('ikey:session-verified',event=>{if(event.detail?.role===
 <script>document.getElementById("admin-open-devices").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=true;document.getElementById("device-management-region").hidden=false});document.getElementById("admin-back-dashboard").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=false;document.getElementById("device-management-region").hidden=true});</script>
 <script>document.getElementById("admin-open-announcements").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=true;document.getElementById("admin-accounts-region").hidden=true;document.getElementById("device-management-region").hidden=true;document.getElementById("announcement-management-region").hidden=false});document.getElementById("announcement-back-dashboard").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=false;document.getElementById("announcement-management-region").hidden=true});</script>
 </section>
-</main></div></body></html>
+<section id="monitor-region" hidden><button id="monitor-back" class="device-btn">← 返回系統管理控制台</button><div class="device-panel"><h2 id="monitor-title"></h2><p id="monitor-status" role="status"></p><div id="monitor-content" style="overflow-x:auto"></div></div></section>
+<style>#monitor-region[hidden]{display:none}#monitor-region table{width:100%;border-collapse:collapse;text-align:left;margin:16px 0}#monitor-region td,#monitor-region th{padding:10px;border-bottom:1px solid #34465a;overflow-wrap:anywhere}</style>
+<script>(()=>{'use strict';
+const el=id=>document.getElementById(id),region=el('monitor-region'),content=el('monitor-content');let mode='',timer=null,busy=false;
+const names={pending:'等待領取',claimed:'ESP32 已領取／等待回報',completed:'序列埠測試完成',expired:'回報逾時',cancelled:'已取消'};
+function table(headers,rows){const t=document.createElement('table'),h=t.createTHead().insertRow();for(const v of headers){const c=document.createElement('th');c.textContent=v;h.append(c)}const b=t.createTBody();for(const row of rows){const tr=b.insertRow();for(const v of row){const c=tr.insertCell();if(v instanceof Node)c.append(v);else c.textContent=v??'—'}}content.append(t)}
+function label(s){const p=document.createElement('p');p.textContent=s;content.append(p)}
+async function refresh(){if(!mode||busy)return;busy=true;const current=mode;try{const r=await fetch('/api/admin/monitor/'+current,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(mode!==current)return;if(!r.ok||!d.success)throw Error('HTTP '+r.status);content.replaceChildren();
+if(current==='apis'){label('統計起點：'+d.startedAt+'；本服務實例的實際請求，重啟歸零。Supabase：'+(d.database.ok?'正常':'異常')+' / '+d.database.ms+' ms');
+table(['方法／路徑','狀態','最後請求','延遲','HTTP 成功率','4xx','5xx','中斷'],d.rows.map(x=>[x.key,!x.count?'尚未驗證':x.code===0?'連線中斷':x.code>=500?'服務異常':x.code>=400?'請求遭拒':x.ms>=2000?'延遲':'最近回應正常',x.last,x.count?x.ms+' ms':'—',x.count?(100*x.ok/x.count).toFixed(1)+'%':'—',x.client,x.server,x.aborted]));label('最近 100 筆 API 回應');table(['時間','API','HTTP','延遲'],d.events.map(x=>[x.time,x.key,x.code||'中斷',x.ms+' ms']));}
+else{label('最近 100 筆指令；僅序列埠測試，非實體開鎖確認。');label(Object.keys(names).map(k=>names[k]+'：'+d.rows.filter(x=>x.status===k).length).join(' ｜ '));table(['裝置','來源','建立時間','領取時間','回報時間','狀態','操作'],d.rows.map(x=>{const b=document.createElement('button');b.className='device-btn';b.textContent='取消發送';b.disabled=x.status!=='pending';b.onclick=async()=>{b.disabled=true;try{const r=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(x.command_id)+'/cancel',{method:'POST',credentials:'same-origin'});if(!r.ok)throw Error('HTTP '+r.status);await refresh()}catch(e){el('monitor-status').textContent='取消未確認：'+e.message}};return [x.device_id,'未記錄',x.created_at,x.claimed_at,x.completed_at,names[x.status]||x.status,b]}));}
+el('monitor-status').textContent='最後更新：'+new Date().toLocaleTimeString();
+}catch(e){if(mode===current)el('monitor-status').textContent='監控讀取異常：'+e.message+'（畫面可能為舊資料）'}finally{busy=false}}
+function open(m){mode=m;document.querySelector('.admin-dashboard').hidden=true;region.hidden=false;el('monitor-title').textContent=m==='apis'?'API 序列監控':'開鎖監控';content.replaceChildren();refresh();clearInterval(timer);timer=setInterval(refresh,5000)}
+el('monitor-api').onclick=()=>open('apis');el('monitor-unlocks').onclick=()=>open('unlocks');el('monitor-back').onclick=()=>{mode='';clearInterval(timer);region.hidden=true;document.querySelector('.admin-dashboard').hidden=false};
+})();</script></main></div></body></html>
