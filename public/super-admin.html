@@ -17,6 +17,7 @@
 <div id="loading" class="loading" role="status">正在驗證登入狀態…</div>
 <section id="account-empty-page" class="device-page" hidden>
 <style>
+.ikey-event-toast{padding:14px 16px;background:#142034;color:#f8fafc;border:1px solid #35465e;border-left:4px solid var(--event-color);border-radius:10px;box-shadow:0 8px 24px #0005;display:flex;gap:12px;align-items:start}.ikey-event-toast button{margin-left:auto;background:none;border:0;color:inherit;cursor:pointer}.ikey-event-stack{position:fixed;right:18px;top:18px;width:min(360px,calc(100vw - 36px));z-index:99999;display:grid;gap:8px;pointer-events:none}.ikey-event-toast{pointer-events:auto}#live-network::before,[data-live-id]::before{content:"●";margin-right:7px;color:currentColor}
 @keyframes device-spin{to{transform:rotate(360deg)}}#device-detail .device-loading::before{content:"";display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;margin-right:8px;animation:device-spin .8s linear infinite}@media(prefers-reduced-motion:reduce){#device-detail .device-loading::before{animation:none}}
 #device-live-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}#device-live-summary>div{padding:14px;border:1px solid #34485f;border-radius:10px;background:#17263a}#device-live-summary small{display:block;color:#a9bfd5;margin-bottom:7px}#device-live-summary strong{color:#94a3b8}.device-test-note{padding:12px;border-radius:8px;background:#243044;color:#facc15}
 .admin-dashboard{margin:30px 0 22px}.admin-dashboard h2{font-size:24px;margin:0 0 8px;color:#f8fafc}.admin-dashboard p{color:#a6b2c5;margin:0 0 18px}
@@ -104,10 +105,12 @@ el('device-close-detail').addEventListener('click',()=>{selectedDeviceId=null;sh
 let activeTest=null;
 let liveBusy=false;
 function resetLive(){
- el('live-network').textContent='尚無連線紀錄';el('live-heartbeat').textContent='尚未收到心跳';el('live-last').textContent='無紀錄';el('live-network').style.color='#94a3b8';el('live-heartbeat').style.color='#94a3b8';
+ el('live-network').textContent='未連線';el('live-heartbeat').textContent='尚未收到心跳';el('live-last').textContent='無紀錄';el('live-network').style.color='#f87171';el('live-heartbeat').style.color='#94a3b8';
  if(activeTest?.device===selectedDeviceId)paint(activeTest);
  else {el('test-send').textContent='尚未發送';el('test-claim').textContent='—';el('test-report').textContent='—';deviceLoading(el('test-result'),false);deviceLoading(testBtn,false);deviceLoading(cancelBtn,false);cancelBtn.textContent='取消指令發送';el('test-result').textContent='等待測試';el('test-result').style.color='#94a3b8';el('device-test-cancel').disabled=true;}
 }
+const deviceEventLabels={pending:['指令已排入佇列','等待裝置領取','#facc15'],claimed:['ESP32 已領取指令','等待執行回報','#67e8f9'],completed:['序列埠測試成功','未執行實體開鎖','#4ade80'],expired:['指令回報逾時','未收到裝置執行回報','#f87171'],cancelled:['指令取消成功','已取消指令','#94a3b8'],failed:['指令發送失敗','請檢查服務狀態','#f87171'],network:['連線異常','指令結果未確認','#facc15'],offline:['裝置已斷線','心跳回報逾時','#f87171'],online:['裝置恢復連線','已收到正常心跳','#4ade80']};
+function deviceToast(event,detail){const data=deviceEventLabels[event];if(!data)return;let stack=document.querySelector('.ikey-event-stack');if(!stack){stack=document.createElement('div');stack.className='ikey-event-stack';stack.setAttribute('aria-live','polite');document.body.append(stack)}const item=document.createElement('div');item.className='ikey-event-toast';item.style.setProperty('--event-color',data[2]);const content=document.createElement('div'),title=document.createElement('strong'),body=document.createElement('div'),close=document.createElement('button');title.textContent=data[0];title.style.color=data[2];body.textContent=(detail?detail+'｜':'')+data[1];close.textContent='×';close.setAttribute('aria-label','關閉通知');close.onclick=()=>item.remove();content.append(title,body);item.append(content,close);stack.append(item);while(stack.children.length>5)stack.firstElementChild.remove();setTimeout(()=>item.remove(),8000);}
 const deviceSounds={pending:'上傳中',claimed:'綁定中',completed:'上傳成功',expired:'連線異常',cancelled:'櫃門關閉',failed:'上傳失敗',network:'連線異常',offline:'連線異常',online:'綁定成功'};
 let deviceAudio=null;
 function playDeviceSound(event){try{if(!deviceSounds[event])return;if(deviceAudio)deviceAudio.pause();deviceAudio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_'+deviceSounds[event]+'.wav'));deviceAudio.volume=.5;deviceAudio.play().catch(()=>{});}catch{}}
@@ -122,11 +125,11 @@ async function refreshLive(){
  const r=await fetch('/api/admin/devices/heartbeat-status?ids='+encodeURIComponent(ids.slice(i,i+50).join(',')),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error('HTTP '+r.status);rows.push(...d.rows);serverTime=d.server_time;
  }
  const map=new Map(rows.map(x=>[x.device_id,x]));
- let offline=false,online=false;for(const x of rows){if(!x.last_seen_at||typeof x.online!=='boolean')continue;const prev=previousDeviceOnline.get(x.device_id);if(prev===true&&!x.online)offline=true;if(prev===false&&x.online)online=true;previousDeviceOnline.set(x.device_id,x.online);}if(offline)playDeviceSound('offline');else if(online)playDeviceSound('online');
- function state(x){if(!x?.last_seen_at)return ['尚無連線紀錄','尚未收到心跳','#94a3b8'];const age=Date.parse(serverTime)-Date.parse(x.last_seen_at);return x.online?['連線正常',age>60000?'心跳延遲':'心跳正常',age>60000?'#facc15':'#4ade80']:['連線逾時','心跳逾時','#f87171'];}
+ let offline=false,online=false;for(const x of rows){if(!x.last_seen_at||typeof x.online!=='boolean')continue;const prev=previousDeviceOnline.get(x.device_id);if(prev===true&&!x.online){offline=true;deviceToast('offline',x.device_id);}if(prev===false&&x.online){online=true;deviceToast('online',x.device_id);}previousDeviceOnline.set(x.device_id,x.online);}if(offline)playDeviceSound('offline');else if(online)playDeviceSound('online');
+ function state(x){if(!x?.last_seen_at)return ['未連線','尚未收到心跳','#f87171'];const age=Date.parse(serverTime)-Date.parse(x.last_seen_at);return x.online?[age>60000?'連線異常':'連線正常',age>60000?'心跳延遲':'心跳正常',age>60000?'#facc15':'#4ade80']:['已斷線','心跳逾時','#f87171'];}
  for(const n of results.querySelectorAll('[data-live-id]')){if(!map.has(n.dataset.liveId))continue;const a=state(map.get(n.dataset.liveId));n.textContent='登錄狀態：'+n.dataset.registration+' · '+a[0]+' · '+a[1];n.style.color=a[2];}
  if(selectedDeviceId&&map.has(selectedDeviceId)){const x=map.get(selectedDeviceId),a=state(x);el('live-network').textContent=a[0];el('live-heartbeat').textContent=a[1];el('live-network').style.color=a[2];el('live-heartbeat').style.color=a[2];el('live-last').textContent=x.last_seen_at?new Date(x.last_seen_at).toLocaleString():'—';}
- }catch(e){for(const n of results.querySelectorAll('[data-live-id]')){n.textContent='登錄狀態：'+n.dataset.registration+' · 監控讀取異常';n.style.color='#facc15';}el('live-network').textContent='監控讀取異常';el('live-heartbeat').textContent='心跳狀態未確認';el('live-last').textContent='—';}
+ }catch(e){for(const n of results.querySelectorAll('[data-live-id]')){n.textContent='登錄狀態：'+n.dataset.registration+' · 監控讀取異常';n.style.color='#facc15';}el('live-network').textContent='監控讀取異常';el('live-network').style.color='#facc15';el('live-heartbeat').textContent='心跳狀態未確認';el('live-last').textContent='—';}
  finally{liveBusy=false;}
 }
 setInterval(refreshLive,10000);
@@ -135,7 +138,7 @@ const cancelBtn=el('device-test-cancel'),testBtn=el('device-unlock-test');
 const terminal=t=>['completed','expired','cancelled','failed','network'].includes(t.state);
 function deviceLoading(node,on){node.classList.toggle('device-loading',on);node.setAttribute('aria-busy',String(on))}
 function paint(t){
- if(t.lastSoundState!==t.state){t.lastSoundState=t.state;playDeviceSound(t.state);}
+ if(t.lastSoundState!==t.state){t.lastSoundState=t.state;playDeviceSound(t.state);deviceToast(t.state,t.device);}
  if(selectedDeviceId!==t.device)return;
  el('test-send').textContent=t.command?'已發送':t.state==='failed'?'發送失敗':t.state==='network'?'發送結果未確認':'發送中';
  el('test-claim').textContent=t.claimed?'已領取':t.state==='pending'?'等待領取':'—';
