@@ -268,12 +268,24 @@ int request(const String& path,const String& method,const String& body,String& r
  }
  response=code>0?http.getString():"";http.end();return code;
 }
+int configVersion=1, feedbackActive=HIGH, feedbackMode=INPUT_PULLUP;
+unsigned long relayPulse=300, feedbackTimeout=3000, feedbackDebounce=100;
+bool applyConfig(JsonVariantConst c,bool persist){
+ if(!c.is<JsonObject>()||!c["version"].is<int>()||!c["relay_pulse_ms"].is<int>()||!c["feedback_timeout_ms"].is<int>()||!c["feedback_debounce_ms"].is<int>())return false;
+ int v=c["version"],p=c["relay_pulse_ms"],t=c["feedback_timeout_ms"],b=c["feedback_debounce_ms"];
+ String level=c["feedback_active_level"]|"",mode=c["feedback_mode"]|"";
+ if(v<configVersion||p<100||p>500||t<500||t>5000||b<50||b>250||(level!="HIGH"&&level!="LOW")||(mode!="INPUT_PULLUP"&&mode!="INPUT_PULLDOWN"&&mode!="INPUT"))return false;
+ if(persist){String saved;serializeJson(c,saved);if(prefs.putString("hwconfig",saved)==0)return false;}
+ configVersion=v;relayPulse=p;feedbackTimeout=t;feedbackDebounce=b;feedbackActive=level=="HIGH"?HIGH:LOW;
+ feedbackMode=mode=="INPUT_PULLUP"?INPUT_PULLUP:mode=="INPUT_PULLDOWN"?INPUT_PULLDOWN:INPUT;
+ pinMode(26,feedbackMode);return true;
+}
 unsigned long heartbeatAt=0;
 void heartbeat(){
  heartbeatAt=millis();String response;
- JsonDocument d;d["lock_state"]=digitalRead(26)==LOW?"locked":"unlocked";String body;serializeJson(d,body);
+ JsonDocument d;d["lock_state"]=digitalRead(26)==feedbackActive?"unlocked":"locked";d["applied_config_version"]=configVersion;String body;serializeJson(d,body);
  int code=request("/api/device/heartbeat","POST",body,response,true);
- if(code==200)Serial.println("[HEARTBEAT] SUCCESS");
+ if(code==200){Serial.println("[HEARTBEAT] SUCCESS");JsonDocument cfg;if(!deserializeJson(cfg,response)&&cfg["hardware_config"]["version"].as<int>()>configVersion){if(applyConfig(cfg["hardware_config"].as<JsonVariantConst>(),true))Serial.printf("[CONFIG] Applied %d\n",configVersion);else Serial.println("[CONFIG] Rejected");}}
  else {Serial.printf("[HEARTBEAT] HTTP %d\n",code);if(code==401||code==403)token="";}
 }
 void authenticate(){
@@ -291,15 +303,15 @@ constexpr int RELAY_PIN=23, FEEDBACK_PIN=26;
 constexpr unsigned long RELAY_PULSE_MS=300, FEEDBACK_TIMEOUT_MS=3000;
 // Feedback polarity provisional: dry contact to GND when locked.
 bool physicalUnlock(){
- if(digitalRead(FEEDBACK_PIN)!=LOW)return false;
+ if(digitalRead(FEEDBACK_PIN)==feedbackActive)return false;
  digitalWrite(RELAY_PIN,HIGH);
- delay(RELAY_PULSE_MS);
+ delay(relayPulse);
  digitalWrite(RELAY_PIN,LOW);
  unsigned long started=millis(), stable=0;
- while(millis()-started<FEEDBACK_TIMEOUT_MS){
-  if(digitalRead(FEEDBACK_PIN)==HIGH){
+ while(millis()-started<feedbackTimeout){
+  if(digitalRead(FEEDBACK_PIN)==feedbackActive){
    if(!stable)stable=millis();
-   if(millis()-stable>=100)return true;
+   if(millis()-stable>=feedbackDebounce)return true;
   }else stable=0;
   delay(5);
  }
@@ -340,7 +352,7 @@ void setup(){
  Serial.begin(115200);delay(800);
  Serial.println("iKey 3.1 iBOX fallback Wi-Fi + serial-only command receiver");
  pinMode(0,INPUT_PULLUP);pinMode(26,INPUT_PULLUP);
- prefs.begin("ikeywifi",false);
+ prefs.begin("ikeywifi",false);JsonDocument cached;if(!deserializeJson(cached,prefs.getString("hwconfig","")))applyConfig(cached.as<JsonVariantConst>(),false);
  ssid=prefs.getString("ssid","");pass=prefs.getString("password","");
  WiFi.persistent(false);WiFi.setAutoReconnect(false);WiFi.setSleep(false);
  if(ssid.isEmpty())beginAP();else startSTA();
