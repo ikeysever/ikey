@@ -20,7 +20,7 @@ extern const uint8_t caBundleEnd[] asm("_binary_x509_crt_bundle_end");
 
 const char* DEVICE_ID="Y8R69EXB";
 const char* DEVICE_PASSWORD="REPLACE_WITH_DEVICE_PASSWORD";
-const char* AP_PASSWORD="REPLACE_WITH_UNIQUE_AP_PASSWORD"; // at least 8 chars
+// Open provisioning AP; only enable in a trusted physical environment.
 const char* SERVER="https://ikey.onrender.com";
 // Provision with the matching Render signing key public PEM before flashing.
 // Do not embed private keys or device credentials in the repository.
@@ -36,7 +36,7 @@ Preferences prefs;
 String ssid, pass, token;
 bool ap=false, connecting=false, scanActive=false, routes=false;
 unsigned long connectAt=0, retryAt=0, pollAt=0, authAt=0, scanAt=0, scanQuietUntil=0, bootAt=0;
-bool bootHeld=false, forcedPortal=false;
+bool bootHeld=false, forcedPortal=false, connectRequested=false;
 unsigned long apRetryAt=0;
 bool ntpStarted=false, timeReady=false;
 unsigned long ntpAt=0, ntpLogAt=0, ntpRetryAt=0, signedTimeAt=0;
@@ -134,7 +134,7 @@ void registerRoutes(){
   String s=web.arg("ssid"),p=web.arg("password");
   if(s.isEmpty()){web.send(400,"text/plain","SSID required");return;}
   prefs.putString("ssid",s);prefs.putString("password",p);
-  ssid=s;pass=p;token="";forcedPortal=false;
+  ssid=s;pass=p;token="";forcedPortal=false;connectRequested=true;
   WiFi.disconnect(false,false);
   scanActive=false;WiFi.scanDelete();scanQuietUntil=millis()+1500;
   retryAt=0;connecting=false;
@@ -148,10 +148,9 @@ void beginAP(){
  if(ap)return;
  if(apRetryAt && millis()-apRetryAt<3000)return;
  apRetryAt=millis();
- if(strlen(AP_PASSWORD)<8 || strlen(AP_PASSWORD)>63){Serial.println("[PORTAL] Invalid AP password length (8-63 required)");return;}
  WiFi.mode(WIFI_AP_STA);WiFi.setSleep(false);
  String name="iKey-Setup-"+String(DEVICE_ID);
- if(!WiFi.softAP(name.c_str(),AP_PASSWORD,1,0,4)){Serial.println("[PORTAL] AP FAILED");return;}
+ if(!WiFi.softAP(name.c_str(),nullptr,1,0,4)){Serial.println("[PORTAL] AP FAILED");return;}
  registerRoutes();web.begin();dns.start(53,"*",WiFi.softAPIP());ap=true;
  Serial.printf("[PORTAL] AP %s READY\n",name.c_str());
  Serial.printf("[PORTAL] Open http://%s\n",WiFi.softAPIP().toString().c_str());
@@ -313,14 +312,14 @@ void setup(){
  pinMode(0,INPUT_PULLUP);
  prefs.begin("ikeywifi",false);
  ssid=prefs.getString("ssid","");pass=prefs.getString("password","");
- WiFi.persistent(false);WiFi.setSleep(false);
+ WiFi.persistent(false);WiFi.setAutoReconnect(false);WiFi.setSleep(false);
  if(ssid.isEmpty())beginAP();else startSTA();
 }
 void loop(){
  if(ap){dns.processNextRequest();web.handleClient();}
  if(digitalRead(0)==LOW){
   if(!bootAt)bootAt=millis();
-  if(!bootHeld && millis()-bootAt>=5000){bootHeld=true;forcedPortal=true;connecting=false;WiFi.disconnect(false,false);token="";Serial.println("[PORTAL] Manual setup requested");beginAP();}
+  if(!bootHeld && millis()-bootAt>=5000){bootHeld=true;forcedPortal=true;connectRequested=false;connecting=false;WiFi.disconnect(false,false);token="";Serial.println("[PORTAL] Manual setup requested");beginAP();}
  }else{bootAt=0;bootHeld=false;}
  if(forcedPortal){if(!ap)beginAP();delay(5);return;}
  if(WiFi.status()==WL_CONNECTED){
@@ -342,11 +341,10 @@ void loop(){
  }else{
   ntpStarted=false;timeReady=false;
   if(connecting && millis()-connectAt>=CONNECT_TIMEOUT){
-   connecting=false;WiFi.disconnect(false,false);Serial.printf("[WIFI] Timeout, status=%d\n",(int)WiFi.status());beginAP();
+   connecting=false;connectRequested=false;forcedPortal=true;WiFi.disconnect(false,false);Serial.println("[WIFI] Connection failed; waiting for new setup");beginAP();
   }
-  if(!ap && !connecting)beginAP();
-  if(!ssid.isEmpty() && !connecting && !scanActive && (!ap || WiFi.softAPgetStationNum()==0) &&
-     (!retryAt||millis()-retryAt>=RETRY_MS))startSTA();
+  if(connectRequested && !connecting && !scanActive && (!scanQuietUntil || (int32_t)(millis()-scanQuietUntil)>=0)){connectRequested=false;startSTA();}
+  else if(!connecting && !connectRequested){forcedPortal=true;beginAP();}
   if(ap && WiFi.softAPIP()==IPAddress(0,0,0,0)){ap=false;beginAP();}
  }
  delay(5);
