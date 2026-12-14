@@ -1,5 +1,5 @@
 // iKey 3.1 iBOX ESP32 - Wi-Fi fallback provisioning + serial-only test
-// Arduino-ESP32 core 3.x; ArduinoJson 7.x. No lock GPIO output.
+// Arduino-ESP32 core 3.x; ArduinoJson 7.x. Physical commands distinct from serial tests.
 // Set DEVICE_PASSWORD locally before flashing; never commit actual credentials.
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -286,6 +286,24 @@ void authenticate(){
   token=r["access_token"].as<String>();Serial.println("[AUTH] SUCCESS");heartbeat();
  }
 }
+constexpr int RELAY_PIN=23, FEEDBACK_PIN=26;
+constexpr unsigned long RELAY_PULSE_MS=300, FEEDBACK_TIMEOUT_MS=3000;
+// Feedback polarity provisional: dry contact to GND when locked.
+bool physicalUnlock(){
+ if(digitalRead(FEEDBACK_PIN)!=LOW)return false;
+ digitalWrite(RELAY_PIN,HIGH);
+ delay(RELAY_PULSE_MS);
+ digitalWrite(RELAY_PIN,LOW);
+ unsigned long started=millis(), stable=0;
+ while(millis()-started<FEEDBACK_TIMEOUT_MS){
+  if(digitalRead(FEEDBACK_PIN)==HIGH){
+   if(!stable)stable=millis();
+   if(millis()-stable>=100)return true;
+  }else stable=0;
+  delay(5);
+ }
+ return false;
+}
 void poll(){
  String response;int code=request("/api/device/serial-test/next","GET","",response,true);
  if(code==204)return;
@@ -297,7 +315,17 @@ void poll(){
   cmd = d["command"].as<JsonVariant>();
  }
  String id=cmd["command_id"]|"";String action=cmd["action"]|"";
- if(id.isEmpty()||action!="SERIAL_TEST_UNLOCK")return;
+ if(id.isEmpty())return;
+ if(action=="PHYSICAL_UNLOCK"){
+  bool verified=physicalUnlock();
+  JsonDocument report;report["command_id"]=id;
+  report["result"]=verified?"UNLOCK_VERIFIED":"UNLOCK_UNVERIFIED";
+  String body,out;serializeJson(report,body);
+  int result=request("/api/device/physical-unlock/report","POST",body,out,true);
+  Serial.printf("[PHYSICAL REPORT] HTTP %d\n",result);
+  return;
+ }
+ if(action!="SERIAL_TEST_UNLOCK")return;
  Serial.println("===== iKey SERIAL ONLY COMMAND =====");
  Serial.println("Command: "+id);Serial.println("Action: "+action);
  Serial.println("NO LOCK GPIO CONTROL");
@@ -307,6 +335,8 @@ void poll(){
  Serial.printf("[REPORT] HTTP %d\n",result);
 }
 void setup(){
+ digitalWrite(RELAY_PIN,LOW);pinMode(RELAY_PIN,OUTPUT);digitalWrite(RELAY_PIN,LOW);
+ pinMode(FEEDBACK_PIN,INPUT_PULLUP);
  Serial.begin(115200);delay(800);
  Serial.println("iKey 3.1 iBOX fallback Wi-Fi + serial-only command receiver");
  pinMode(0,INPUT_PULLUP);
