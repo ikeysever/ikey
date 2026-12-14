@@ -13,14 +13,30 @@ test('server mounts device authentication and serial test routes',()=>{
  assert.match(server,/const requireDevice=require\('\.\/device-auth'\)\(app,authStore\)/);
  assert.match(server,/require\('\.\/lib\/serial-test-router'\)/);
 });
-test('serial test requires user/device authentication and explicit opt in',()=>{
- assert.match(router,/IKEY_SERIAL_TEST_ENABLED/);
- assert.match(router,/IKEY_STORAGE_BACKEND==='supabase'/);
- assert.match(router,/requireProjectUser/);
- assert.match(router,/requireDevice/);
- assert.match(router,/sameProjectOrigin\(req\)/);
- assert.match(router,/Project_Devices/);
- assert.match(router,/SERIAL_PRINTED/);
+test('serial routes require the matching guard and both backend opt-ins',t=>{
+ const mount=require('../lib/serial-test-router');
+ const routes=new Map();
+ const app=Object.fromEntries(['get','post'].map(method=>[method,(url,...handlers)=>routes.set(method+' '+url,handlers)]));
+ const requireProjectUser=()=>{};
+ const requireDevice=()=>{};
+ const store={dbCall(){assert.fail('disabled or unauthorized routes must not read or write');}};
+ mount(app,{store,requireProjectUser,requireDevice,sameProjectOrigin:()=>false});
+ for(const [route,handlers] of routes){
+  assert.equal(handlers[0],route.includes('/api/device/')?requireDevice:requireProjectUser,route);
+ }
+ for(const key of ['IKEY_SERIAL_TEST_ENABLED','IKEY_STORAGE_BACKEND']){
+  const previous=process.env[key];
+  t.after(()=>{if(previous===undefined)delete process.env[key];else process.env[key]=previous;});
+ }
+ const config=routes.get('get /api/serial-test/config').at(-1);
+ for(const [flag,backend,enabled] of [['false','supabase',false],['true','gas',false],['true','supabase',true]]){
+  process.env.IKEY_SERIAL_TEST_ENABLED=flag;
+  process.env.IKEY_STORAGE_BACKEND=backend;
+  config({}, {json:body=>assert.deepEqual(body,{success:true,enabled})});
+ }
+ const create=routes.get('post /api/serial-test/commands').at(-1);
+ const res={set(){},status(code){assert.equal(code,403);return this;},json(body){assert.equal(body.code,'INVALID_ORIGIN');}};
+ return create({},res);
 });
 test('Supabase adapter allowlists test table and RPC',()=>{
  assert.match(adapter,/Device_Test_Commands:'device_test_commands'/);
