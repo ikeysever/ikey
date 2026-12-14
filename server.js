@@ -176,7 +176,7 @@ require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requ
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
 lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore);
 const lineUnlockJobs=process.env.IKEY_LINE_UNLOCK_JOBS==='true'&&process.env.IKEY_STORAGE_BACKEND==='supabase'&&lineMenuService.enabled()
-  ?require('./lib/line-unlock-jobs').createLineUnlockJobs(authStore,lineMenuService):null;
+  ?require('./lib/line-unlock-jobs').createLineUnlockJobs(authStore,lineMenuService,{binding:lineService}):null;
 require('./lib/line-binding-router').mountLineBindingRoutes(app,{service:lineService,requireUser:requireProjectUser,csrfSecret:process.env.IKEY_LINE_TRUST_SECRET||process.env.IKEY_LINE_CODE_SECRET});
 require('./lib/line-notification-preferences-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 app.get('/api/projects',requireProjectUser,async(req,res)=>{

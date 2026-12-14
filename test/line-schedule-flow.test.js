@@ -71,9 +71,9 @@ test('direct open validates access without consuming schedule draft',async t=>{
  const draft=structuredClone(f.binding.schedule_state),deliveries=[];
  const menu=createLineMenuService(f.store,{LINE_MESSAGING_CHANNEL_SECRET:'test',LINE_MESSAGING_ACCESS_TOKEN:'test'},async(url,options)=>{deliveries.push(JSON.parse(options.body));return {ok:true}});
  async function send(value){deliveries.length=0;await menu.handle({source:{type:'user',userId:lineId},replyToken:'test',type:'message',message:{type:'text',text:value}});return JSON.stringify(deliveries.at(-1).messages);}
- assert.match(await send('打開 abcdefgh'),/已排入裝置指令.*序列埠測試.*尚未確認實體開鎖/);assert.deepEqual(f.binding.schedule_state,draft);
+ assert.match(await send('打開 abcdefgh'),/已排入佇列.*序列埠測試.*不會實際開鎖/);assert.deepEqual(f.binding.schedule_state,draft);
  assert.deepEqual(f.tables.Device_Test_Commands.map(({project_id,device_id,actor_user_id,status})=>({project_id,device_id,actor_user_id,status})),[{project_id:'project-1',device_id:'ABCDEFGH',actor_user_id:'u',status:'pending'}]);
- assert.match(await send('打開 ＡＢＣＤＥＦＧＨ'),/已排入裝置指令.*序列埠測試.*尚未確認實體開鎖/);
+ assert.match(await send('打開 ＡＢＣＤＥＦＧＨ'),/已排入佇列.*序列埠測試.*不會實際開鎖/);
  assert.match(await send('打開 BAD'),/格式不正確/);
  f.tables.Projects[0].status='deleted';assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.Projects[0].status='active';f.tables.Devices[0].status='deleted';assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
@@ -81,7 +81,7 @@ test('direct open validates access without consuming schedule draft',async t=>{
  f.tables.Project_Access.push({project_id:'project-1',user_id:'u',entry_type:'member',status:'approved',role:'member'});
  assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.Project_Access_Requests.push({project_id:'project-1',requester_user_id:'u',device_id:'ABCDEFGH',status:'approved',start_at:new Date(Date.now()-10000).toISOString(),end_at:PERMANENT_END});
- assert.match(await send('打開 ABCDEFGH'),/已排入裝置指令.*序列埠測試.*尚未確認實體開鎖/);
+ assert.match(await send('打開 ABCDEFGH'),/已排入佇列.*序列埠測試.*不會實際開鎖/);
  f.tables.Project_Access_Requests[0].end_at=new Date(Date.now()-1000).toISOString();
  assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.LINE_Bindings=[];assert.match(await send('打開 ABCDEFGH'),/先完成 LINE 帳號綁定/);
@@ -108,7 +108,7 @@ test('LINE unlock submit rechecks the selected target and rejects stale menus',a
  const click=data=>send({type:'postback',postback:{data}});
  const chosen=await click(open.contents.footer.contents[0].action.data);
  const submit=chosen.contents.footer.contents.at(-1).action.data;
- assert.match((await click(submit)).text,/ABCDEFGH.*已排入裝置指令.*序列埠測試.*尚未確認實體開鎖/);
+ assert.match((await click(submit)).text,/ABCDEFGH.*已排入佇列.*序列埠測試.*不會實際開鎖/);
  assert.equal(f.tables.Device_Test_Commands.length,1);
  assert.equal(f.tables.Device_Test_Commands[0].device_id,'ABCDEFGH');
  assert.equal(f.tables.Device_Test_Commands[0].status,'pending');

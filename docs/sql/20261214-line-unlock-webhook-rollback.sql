@@ -4,7 +4,7 @@ BEGIN;
 SET LOCAL lock_timeout = '3s';
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.line_audit_logs WHERE unlock_ready_at IS NOT NULL) THEN
+  IF EXISTS (SELECT 1 FROM public.line_audit_logs WHERE unlock_ready_at IS NOT NULL OR result='review_required') THEN
     RAISE EXCEPTION 'LINE unlock jobs remain; drain or reconcile before rollback';
   END IF;
 END;

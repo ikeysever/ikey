@@ -8,6 +8,9 @@
  const unlock=$('quick-request-unlock');
  const checked=new Set();
  const setStatus=s=>{status.textContent=s};
+ const eventLabels={pending:['指令已排入佇列','等待裝置領取','#facc15'],claimed:['ESP32 已領取指令','等待執行回報','#67e8f9'],completed:['序列埠測試成功','未執行實體開鎖','#4ade80'],expired:['指令回報逾時','未收到裝置回報','#f87171'],cancelled:['指令取消成功','已取消指令','#94a3b8'],failed:['操作失敗','請查看操作結果','#f87171'],network:['連線異常','結果未確認','#facc15']};
+ function showEventToast(event){const data=eventLabels[event];if(!data)return;const host=dialog.open?dialog:document.body;let stack=host.querySelector('.ikey-quick-toasts');if(!stack){stack=document.createElement('div');stack.className='ikey-quick-toasts';stack.setAttribute('aria-live','polite');stack.style.cssText='position:fixed;right:18px;bottom:18px;width:min(360px,calc(100vw - 36px));z-index:99999;display:grid;gap:8px;pointer-events:none';host.append(stack);}const item=document.createElement('div');item.style.cssText='background:#142034;color:#f8fafc;border:1px solid #35465e;border-left:4px solid '+data[2]+';border-radius:10px;padding:14px;box-shadow:0 8px 24px #0005;display:flex;gap:12px;pointer-events:auto';const content=document.createElement('div'),title=document.createElement('strong'),body=document.createElement('div'),close=document.createElement('button');title.textContent=data[0];title.style.color=data[2];body.textContent=data[1];close.type='button';close.textContent='×';close.setAttribute('aria-label','關閉通知');close.style.cssText='margin-left:auto;background:none;border:0;color:inherit;cursor:pointer';close.onclick=()=>item.remove();content.append(title,body);item.append(content,close);stack.append(item);while(stack.children.length>5)stack.firstElementChild.remove();setTimeout(()=>item.remove(),8000);}
+ const sounds={pending:'上傳中',claimed:'綁定中',completed:'上傳成功',expired:'連線異常',cancelled:'櫃門關閉',failed:'上傳失敗',network:'連線異常'};let notificationAudio;const playSound=event=>{showEventToast(event);try{if(!sounds[event])return;notificationAudio?.pause();notificationAudio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_'+sounds[event]+'.wav'));notificationAudio.volume=.75;notificationAudio.play().catch(()=>{});}catch{}};const playQueued=()=>playSound('pending');
  const request=async url=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!r.ok||data.success!==true)throw Error(data.message||'無法取得資料');return data};
  const scoped=()=>devices.filter(d=>d.project_id===project.value);
  const key=d=>d.project_id+':'+d.device_id;
@@ -102,15 +105,17 @@
   unlockPending=true;update();
   const messages=[];
   try{
+   let queued=false,failed=false,unknown=false;
    for(const d of targets){
     setStatus('正在確認 '+d.device_id+' 的開鎖請求…');
     try{
      const response=await fetch('/api/projects/'+encodeURIComponent(d.project_id)+'/devices/'+encodeURIComponent(d.device_id)+'/unlock',{method:'POST',credentials:'same-origin'});
      const result=await response.json();
+     if(response.status===202&&result.code==='COMMAND_QUEUED')queued=true;else if(!response.ok||result.success===false)failed=true;
      messages.push(d.device_id+'：'+(result.message||result.code||'尚未取得執行回報'));
-    }catch{messages.push(d.device_id+'：無法確認請求結果');}
+    }catch{unknown=true;messages.push(d.device_id+'：無法確認請求結果');}
    }
-   setStatus(messages.join(' ｜ '));
+   setStatus(messages.join(' ｜ '));if(failed)playSound('failed');else if(unknown)playSound('network');else if(queued)playQueued();
   }finally{unlockPending=false;update();}
  });
  submit.addEventListener('click',async()=>{
@@ -123,18 +128,21 @@
    const r=await fetch('/api/serial-test/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:d.project_id,device_id:d.device_id})});
    const data=await r.json();
    if(!r.ok||!data.success)throw Error(data.code||'建立失敗');
-   const id=data.command_id;
+   const id=data.command_id;let previous=data.status;if(id)playSound(previous);
    setStatus('已建立測試指令，等待 ESP32 印字回報…');
    for(let i=0;i<16;i++){
     await new Promise(resolve=>setTimeout(resolve,2500));
     const sr=await fetch('/api/serial-test/commands/'+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});
     const state=await sr.json();
     if(!sr.ok)throw Error(state.code||'查詢失敗');
+    if(state.status!==previous){previous=state.status;playSound(previous);}
+    if(state.status==='cancelled'){setStatus('測試指令已取消');return;}
+    if(state.status==='claimed')setStatus('ESP32 已領取指令，等待執行回報…');
     if(state.status==='completed'){setStatus('ESP32 已回報 TEST_UNLOCK_SUCCESS（僅印字，未通電）');return;}
     if(state.status==='expired'){setStatus('測試指令逾時，ESP32 未完成回報');return;}
    }
-   setStatus('等待回報逾時，請查看 ESP32 序列監控視窗');
-  }catch(e){setStatus('測試失敗：'+e.message);}
+   playSound('network');setStatus('等待回報逾時，請查看 ESP32 序列監控視窗');
+  }catch(e){playSound('failed');setStatus('測試失敗：'+e.message);}
   finally{serialTestPending=false;update();}
  });
  const renameProject=$('quick-rename-project'),renameDevice=$('quick-rename-device'),renameName=$('quick-rename-name'),renameStatus=$('quick-rename-status');

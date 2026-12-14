@@ -101,6 +101,32 @@ async function run(){
  await db.query(migration);
  await receive([event]);
  assert.equal(await claim(randomUUID()),null);
+ const batch=[
+  {...event,webhookEventId:'order-first',source:{userId:'ordered'}},
+  {...event,webhookEventId:'order-second',source:{userId:'ordered'}},
+  {...event,webhookEventId:'other-user',source:{userId:'independent'}}
+ ];
+ await receive(batch);
+ const firstLease=randomUUID(),otherLease=randomUUID();
+ const first=await claim(firstLease);
+ assert.equal(first.event.webhookEventId,'order-first');
+ const other=await claim(otherLease);
+ assert.equal(other.event.webhookEventId,'other-user');
+ assert.equal(await claim(randomUUID()),null);
+ assert.equal(await finish(firstLease,{phase:'mutating'},false),true);
+ await db.query("UPDATE line_audit_logs SET unlock_ready_at=now() WHERE unlock_event_id='order-first'");
+ const resumedLease=randomUUID();
+ assert.equal((await claim(resumedLease)).phase,'mutating');
+ assert.equal(await finish(resumedLease,{reviewRequired:true},true),true);
+ assert.equal(await finish(otherLease,other,true),true);
+ assert.equal(await claim(randomUUID()),null);
+ assert.equal(await value(db,"SELECT result AS value FROM line_audit_logs WHERE unlock_event_id='order-first'"),'review_required');
+ // Simulate operator reconciliation in the disposable database only.
+ await db.query("UPDATE line_audit_logs SET result='reconciled',unlock_job=null WHERE unlock_event_id='order-first'");
+ const secondLease=randomUUID(),second=await claim(secondLease);
+ assert.equal(second.event.webhookEventId,'order-second');
+ assert.equal(await finish(secondLease,second,true),true);
+ console.log('PASS: same-sender order, independent senders, mutation fence and review isolation');
  console.log('PASS: migration replay, rollback, RLS, 64 receipts, 12 worker connections, 12 enqueue calls, lease/freshness checks and notification recovery');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>db.end());

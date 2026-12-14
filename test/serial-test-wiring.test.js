@@ -60,12 +60,12 @@ test('super-admin UI treats only a reported serial completion as success',async(
  assert(start>=0&&end>start);
  const elements=new Map(),calls=[];
  function el(id){
-  if(!elements.has(id))elements.set(id,{addEventListener(_event,handler){this.click=handler;}});
+  if(!elements.has(id))elements.set(id,{style:{},classList:{toggle(){}},setAttribute(){},addEventListener(_event,handler){this.click=handler;}});
   return elements.get(id);
  }
  const responses=[{success:true,command_id:'test-command',status:'pending'},
    {success:true,status:'claimed'},{success:true,status:'completed'}];
- vm.runInNewContext('let activeTest=null;' + page.slice(start,end),{el,selectedDeviceId:'ABCDEFGH',encodeURIComponent,
+ vm.runInNewContext('let activeTest=null;' + page.slice(start,end),{el,selectedDeviceId:'ABCDEFGH',encodeURIComponent,playDeviceSound(){},deviceToast(){},
   setTimeout(resolve){assert.notEqual(el('test-report').textContent,'SERIAL_PRINTED');resolve();},
   async fetch(url,options){calls.push([url,options.method||'GET']);return {ok:true,json:async()=>responses.shift()};}
  });
@@ -76,7 +76,7 @@ test('super-admin UI treats only a reported serial completion as success',async(
   ['/api/serial-test/admin/commands/test-command','GET']
  ]);
  assert.equal(el('test-report').textContent,'SERIAL_PRINTED');
- assert.match(el('test-result').textContent,/僅印字/);
+ assert.match(el('test-result').textContent,/序列埠測試成功.*未執行實體開鎖/);
  assert.match(router,/global_role!=='super_admin'/);
  assert.match(router,/SYSTEM_SERIAL_TEST/);
 });

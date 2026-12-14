@@ -112,3 +112,80 @@ test('unbind verifies CSRF and credentials, and retired bindings suppress notifi
  assert.equal((await dispatch.dispatch(args)).results[0].status,'not_bound');
  assert.equal(f.calls.notifications.length,1);
 });
+
+test('durable mixed batches of 1, 9, 49 and 100 events acknowledge before business handling',async t=>{
+ const f=fixture();
+ const previous=process.env.LINE_MESSAGING_CHANNEL_SECRET;
+ process.env.LINE_MESSAGING_CHANNEL_SECRET=env.LINE_MESSAGING_CHANNEL_SECRET;
+ t.after(()=>{if(previous===undefined)delete process.env.LINE_MESSAGING_CHANNEL_SECRET;else process.env.LINE_MESSAGING_CHANNEL_SECRET=previous;});
+ const binding=createSupabaseLineBindingService(f.store,env,f.fetcher);
+ const menu={enabled:()=>true,handle:()=>assert.fail('synchronous business handling')};
+ const calls=f.store.rpc;
+ f.store.rpc=async(name,args)=>{
+  assert.equal(name,'ikey_line_unlock_receive');
+  await new Promise(resolve=>setTimeout(resolve,190));
+  return calls(name,args);
+ };
+ const jobs=createLineUnlockJobs(f.store,menu,{binding});
+ const app=express();
+ mountLineIngress(app,{getService:()=>binding,getMenuService:()=>menu,getUnlockJobs:()=>jobs});
+ const server=app.listen(0,'127.0.0.1');await require('node:events').once(server,'listening');
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const commands=['打開 ABCDEFGH','帳號設定','排程申請','確認申請','申請追蹤','123456'];
+ for(const count of [1,9,49,100]){
+  const events=Array.from({length:count},(_,i)=>message(count+'-'+i,commands[i%commands.length]));
+  const body=JSON.stringify({events});
+  const started=performance.now();
+  const accepted=await fetch('http://127.0.0.1:'+server.address().port+'/api/line/webhook',{method:'POST',body,
+   headers:{'content-type':'application/json','x-line-signature':createHmac('sha256',env.LINE_MESSAGING_CHANNEL_SECRET).update(body).digest('base64')}});
+  assert.equal(accepted.status,200);
+  assert.deepEqual(await accepted.json(),{success:true,code:'LINE_EVENTS_RECEIVED',accepted:count});
+  const ms=Math.round(performance.now()-started);
+  t.diagnostic(count+' events: '+ms+' ms');
+  assert(ms<2000);
+ }
+ assert.equal(f.calls.received.size,159);
+ assert.equal(f.calls.bound.size,0);
+ assert.equal(f.calls.notifications.length,0);
+ const saved=f.calls.received.get('9-5');
+ assert.equal(saved.message.text,'000000');
+ assert.match(saved.bindingDigest,/^[a-f0-9]{64}$/);
+ assert(!('replyToken' in saved));
+ assert(!JSON.stringify(saved).includes('123456'));
+});
+
+test('delayed binding uses a stable push without a Reply Token and ambiguous mutations require review',async()=>{
+ const f=fixture();
+ const menu=createLineMenuService(f.store,env,f.fetcher);
+ const binding=createSupabaseLineBindingService(f.store,env,f.fetcher);
+ const original=f.store.rpc;
+ let job,clock=Date.now(),lease,reviewed=false,fences=0;
+ f.store.rpc=async(name,args)=>{
+  if(name==='ikey_line_unlock_receive'){job={event:args.p_events[0]};return true;}
+  if(name==='ikey_line_unlock_work'){
+   if(!args.p_job){lease=args.p_lease;return job;}
+   assert.equal(args.p_lease,lease);
+   if(args.p_job.reviewRequired){reviewed=true;job=null;return true;}
+   if(!args.p_done&&args.p_job.phase==='mutating'){fences++;job={...job,phase:'mutating'};return true;}
+   job=args.p_done?null:{...job,...args.p_job};
+   return true;
+  }
+  return original(name,args);
+ };
+ const jobs=createLineUnlockJobs(f.store,menu,{binding,now:()=>clock});
+ await jobs.receive([message('bind-after-token','123456',other)]);
+ clock+=61000;
+ await jobs.runOnce();
+ assert.equal(f.calls.bound.size,1);
+ assert.equal(f.calls.notifications.length,0);
+ assert.equal(job.event.bindingDigest,undefined);
+ await jobs.runOnce();
+ assert.match(f.calls.notifications[0].url,/\/push$/);
+ assert(!('replyToken' in f.calls.notifications[0]));
+ assert.equal(fences,1);
+ await jobs.receive([message('uncertain','123456',other)]);
+ job.phase='mutating';
+ await jobs.runOnce();
+ assert.equal(reviewed,true);
+ assert.equal(f.calls.bound.size,1);
+});
