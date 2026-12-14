@@ -2,6 +2,8 @@
 const express = require('express');
 const path = require('node:path');
 const app = express();
+const adminMonitor=require('./lib/admin-monitor')(app);
+const {requestProjectUnlock} = require('./lib/project-unlock-action');
 const {physicalUnlockUnavailable} = require('./lib/physical-unlock');
 app.disable('x-powered-by');
 // LINE webhook requires raw request bytes for HMAC verification.
@@ -137,9 +139,13 @@ app.get(['/api/auth/status', '/api/ready'], async (req, res) => {
     return unavailable({ ready: false, enabled: false, registration: false, reason: 'STORAGE_UNAVAILABLE' });
   }
 });
-app.use('/api/auth', createRouter(authStore));
+const authRouter=createRouter(authStore);
+app.use('/api/auth', authRouter);
+for(const layer of authRouter.stack||[]){if(layer.route)for(const method of Object.keys(layer.route.methods))adminMonitor.register(method,'/api/auth'+layer.route.path);}
 // Device identity API only; physical commands remain disabled.
 const requireDevice=require('./device-auth')(app,authStore);
+// Signed UTC fallback: disabled until a P-256 signing key is provisioned.
+app.get('/api/device/signed-time',require('./lib/device-signed-time').createTimeHandler());
 // Project operations are always scoped to the authenticated account on the server.
 const { hashToken, active } = require('./gen3-auth/core');
 const { randomUUID } = require('node:crypto');
@@ -159,12 +165,14 @@ function sameProjectOrigin(req){
  try{const u=new URL(origin);const proto=req.secure||req.get('x-forwarded-proto')==='https'?'https:':'http:';return u.protocol===proto&&u.host===req.get('host');}catch{return false;}
 }
 // Project invitations and membership operations use the authenticated project session.
+adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
+require('./lib/project-basic-settings-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,getContext:projectDeviceContext});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
-require('./lib/project-basic-settings-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/admin-slot-unlock-router')(app,{store:authStore,requireProjectUser,sameProjectOrigin});
 require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requireDevice,sameProjectOrigin});
+require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requireProjectUser});
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
 lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore);
@@ -451,10 +459,13 @@ app.delete('/api/projects/:projectId/devices/:deviceId/binding',requireProjectUs
  }catch(e){return res.status(503).json({success:false,code:'UNBIND_UNAVAILABLE'});}
 });
 // Fail closed: never acknowledge an unlock until device execution receipts are verified.
-app.post('/api/projects/:projectId/devices/:deviceId/unlock',requireProjectUser,(req,res)=>{
+app.post('/api/projects/:projectId/devices/:deviceId/unlock',requireProjectUser,async(req,res)=>{
  res.set('Cache-Control','no-store');
  if(!sameProjectOrigin(req))return res.status(403).json({success:false,code:'INVALID_ORIGIN'});
- return physicalUnlockUnavailable(res, '實體開鎖回報尚未串接，未發送開鎖指令');
+ const {projectId,deviceId}=req.params;
+ if(!validProjectDeviceId(projectId)||!/^[A-HJ-NP-Z2-9]{8}$/.test(deviceId))return res.status(400).json({success:false,message:'專案或裝置編號格式錯誤'});
+ const outcome=await requestProjectUnlock(authStore,req.projectUser.user_id,projectId,deviceId);
+ return res.status(outcome.status).json(outcome.body);
 });
 // Reserved authenticated device command API. No physical action is possible
 // until durable GAS command storage, device authentication and replay safety pass.
@@ -542,7 +553,9 @@ app.post('/api/admin/accounts/action',requireProjectUser,async(req,res)=>{
 });
 // System announcements: public reads and authenticated super-admin management.
 const { createAnnouncementRouter } = require('./gen3-auth/announcement-router');
-app.use('/api', createAnnouncementRouter(authStore));
+const announcementRouter=createAnnouncementRouter(authStore);
+app.use('/api', announcementRouter);
+for(const layer of announcementRouter.stack||[]){if(layer.route)for(const method of Object.keys(layer.route.methods))adminMonitor.register(method,'/api'+layer.route.path);}
 app.use('/api', (_req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND' }));
 // Guard management HTML on the server as well as the navigation. Static assets
 // are not authorization boundaries; every management API must verify its own actor.

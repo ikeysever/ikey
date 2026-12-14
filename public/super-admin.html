@@ -13,10 +13,13 @@
 <a class="brand brand-home-link" href="/home.html" aria-label="iKey 首頁"><img src="/assets/brand/ikey-nextgen.svg" alt="" width="52" height="52"><div><strong>iKey</strong><small>智慧鑰匙管理系統</small></div></a>
 <nav aria-label="主要導覽"><a href="/home.html">首頁</a><div class="project-nav"><div class="project-nav-heading"><button id="project-menu-toggle" class="project-menu-toggle" type="button" aria-label="展開我的專案" aria-expanded="false" aria-controls="project-menu-content"><span class="project-menu-chevron" aria-hidden="true">▶</span></button><a class="project-nav-link" href="/projects.html">我的專案</a></div><div id="project-menu-content" hidden><p class="project-menu-empty">目前沒有專案</p></div></div><a hidden style="display:none" class="active" href="/super-admin.html" aria-current="page">超級管理員</a></nav>
 <div class="side-bottom"><a class="account-link" href="/account.html">帳號管理</a><button id="logout" class="logout-button" type="button">登出</button></div></aside>
-<main class="projects-page"><header class="hero"><div class="eyebrow">iKey · GENERATION 3.1</div><h1>超級管理員</h1><p>系統管理控制台</p></header>
+<main class="projects-page super-admin-fluid"><header class="hero"><div class="eyebrow">iKey · GENERATION 3.1</div><h1>超級管理員</h1><p>系統管理控制台</p></header>
 <div id="loading" class="loading" role="status">正在驗證登入狀態…</div>
 <section id="account-empty-page" class="device-page" hidden>
 <style>
+.ikey-event-toast{padding:14px 16px;background:#142034;color:#f8fafc;border:1px solid #35465e;border-left:4px solid var(--event-color);border-radius:10px;box-shadow:0 8px 24px #0005;display:flex;gap:12px;align-items:start}.ikey-event-toast button{margin-left:auto;background:none;border:0;color:inherit;cursor:pointer}.ikey-event-stack{position:fixed;right:18px;bottom:18px;width:min(360px,calc(100vw - 36px));z-index:99999;display:grid;gap:8px;pointer-events:none}.ikey-event-toast{pointer-events:auto}#live-network::before,[data-live-id]::before{content:"●";margin-right:7px;color:currentColor}
+@keyframes device-spin{to{transform:rotate(360deg)}}.device-loading::before{content:"";display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;margin-right:8px;animation:device-spin .8s linear infinite}@media(prefers-reduced-motion:reduce){.device-loading::before{animation:none}}
+#device-live-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}#device-live-summary>div{padding:14px;border:1px solid #34485f;border-radius:10px;background:#17263a}#device-live-summary small{display:block;color:#a9bfd5;margin-bottom:7px}#device-live-summary strong{color:#94a3b8}.device-test-note{padding:12px;border-radius:8px;background:#243044;color:#facc15}
 .admin-dashboard{margin:30px 0 22px}.admin-dashboard h2{font-size:24px;margin:0 0 8px;color:#f8fafc}.admin-dashboard p{color:#a6b2c5;margin:0 0 18px}
 .admin-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
 .admin-dashboard-card{font:inherit;text-align:left;display:flex;flex-direction:column;gap:9px;min-height:110px;border:1px solid #3c5770;border-radius:14px;background:rgba(20,31,52,.78);padding:20px;color:#f8fafc}
@@ -26,7 +29,7 @@
 <div class="admin-dashboard"><h2>系統管理控制台</h2><p>選擇管理項目，裝置管理功能維持原有操作。</p><div class="admin-dashboard-grid">
 <button class="admin-dashboard-card" id="admin-open-devices" type="button"><strong>▣ 裝置管理</strong><small>裝置搜尋、預註冊及設定</small></button>
 <button class="admin-dashboard-card" id="admin-open-accounts" type="button"><strong>♙ 帳號與權限</strong><small>查詢真實帳號與角色</small></button>
-<button class="admin-dashboard-card" id="admin-open-announcements" type="button"><strong>▤ 系統公告</strong><small>公告新增、編輯、預覽、優先級與發布狀態</small></button>
+<button class="admin-dashboard-card" id="monitor-api" type="button"><strong>API 序列監控</strong><small>全系統 API 健康監測</small></button><button class="admin-dashboard-card" id="monitor-unlocks" type="button"><strong>開鎖監控</strong><small>即時指令及執行狀態</small></button><button class="admin-dashboard-card" id="admin-open-announcements" type="button"><strong>▤ 系統公告</strong><small>公告新增、編輯、預覽、優先級與發布狀態</small></button>
 
 
 
@@ -56,7 +59,7 @@ async function load(force=false){if(loadingPromise)return loadingPromise;if(load
 <div id="device-help" class="device-panel" hidden><p class="device-caption">目前支援以 8 碼裝置 ID 查詢；目前列出已預註冊裝置，其他狀態與進階篩選待串接。</p></div>
 <div id="device-create-panel" class="device-panel" hidden><h3>新增裝置</h3><p class="device-caption">系統建立 8 碼裝置 ID；裝置名稱於綁定專案時設定。</p><form id="device-create-form"><label for="device-password">裝置密碼</label><input id="device-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="至少 8 個字元"><div class="device-tools" style="margin-top:14px"><button id="device-submit" class="device-btn primary" type="submit">建立裝置</button><button id="device-cancel" class="device-btn" type="button">取消</button></div></form><p id="device-create-status" class="device-message" role="status" aria-live="polite"></p></div>
 <div id="device-results" class="device-results" aria-live="polite"><p class="device-empty">正在載入裝置清單…</p></div>
-<div id="device-detail" class="device-panel" hidden><h3>裝置設定</h3><p id="device-detail-status" class="device-message"></p><div class="device-tools"><button id="device-unlock-test" class="device-btn primary" type="button">開鎖測試</button><button id="device-delete" class="device-btn danger" type="button">刪除裝置</button><button id="device-close-detail" class="device-btn" type="button">關閉</button></div><p id="device-delete-status" class="device-message" role="status" aria-live="polite"></p></div>
+<div id="device-detail" class="device-panel" hidden><h3>裝置設定</h3><p id="device-detail-status" class="device-message" role="status"></p><div id="device-live-summary"><div><small>登錄狀態</small><strong id="live-registration">—</strong></div><div><small>網路連線</small><strong id="live-network">尚無連線紀錄</strong></div><div><small>裝置心跳</small><strong id="live-heartbeat">尚未收到心跳</strong></div><div><small>實體鎖具</small><strong style="color:#facc15">狀態未知</strong></div></div><h4>指令執行監控</h4><table style="width:100%;text-align:left;margin:12px 0"><tbody><tr><th>最後心跳</th><td id="live-last">—</td></tr><tr><th>實體鎖具</th><td>目前未提供實體鎖具狀態回報</td></tr><tr><th>指令發送</th><td id="test-send">尚未發送</td></tr><tr><th>ESP32 領取</th><td id="test-claim">—</td></tr><tr><th>執行回報</th><td id="test-report">—</td></tr><tr><th>測試結果</th><td id="test-result">等待測試</td></tr></tbody></table><p class="device-test-note">本次測試僅驗證序列埠指令，不會驅動實體鎖具。</p><div class="device-tools"><button id="device-unlock-test" class="device-btn primary" type="button">序列埠開鎖測試</button><button id="device-test-cancel" class="device-btn danger" type="button" disabled>取消指令發送</button><button id="device-delete" class="device-btn danger" type="button">刪除裝置</button><button id="device-close-detail" class="device-btn" type="button">關閉</button></div><p id="device-delete-status" class="device-message" role="status" aria-live="polite"></p></div>
 <script>
 (()=>{
 const el=id=>document.getElementById(id),results=el('device-results'),search=el('device-search');let view='list',found=null,devices=[],requested=0,listError='',limited=false,selectedDeviceId=null,loading=true;
@@ -75,10 +78,10 @@ function render(){
   const sym=document.createElement('span');sym.className='device-symbol';sym.textContent='▣';
   const info=document.createElement('div');info.className='device-info';
   const title=document.createElement('strong');title.textContent=device.device_id;
-  const meta=document.createElement('small');meta.textContent='登錄狀態：'+device.registration_status+' · 實體連線尚未驗證';
+  const meta=document.createElement('small');meta.dataset.liveId=device.device_id;meta.dataset.registration=({pre_registered:'已預先登錄',active:'已啟用',disabled:'已停用',deleted:'已刪除'})[device.registration_status]||device.registration_status;meta.textContent='登錄狀態：'+meta.dataset.registration+' · 心跳尚未驗證';
   info.append(title,meta);
   const btn=document.createElement('button');btn.type='button';btn.className='device-btn';btn.textContent='裝置設定 →';
-  btn.addEventListener('click',()=>{selectedDeviceId=device.device_id;el('device-delete-status').textContent='';el('device-detail-status').textContent='裝置 '+device.device_id+'｜'+meta.textContent;show('device-detail',true);el('device-detail').scrollIntoView({behavior:'smooth',block:'nearest'})});
+  btn.addEventListener('click',()=>{selectedDeviceId=device.device_id;el('live-registration').textContent=meta.dataset.registration;el('live-registration').style.color=device.registration_status==='pre_registered'||device.registration_status==='active'?'#4ade80':'#94a3b8';el('device-delete-status').textContent='';el('device-detail-status').textContent='裝置 '+device.device_id+'｜'+meta.textContent;show('device-detail',true);resetLive();refreshLive();el('device-detail').scrollIntoView({behavior:'smooth',block:'nearest'})});
   row.append(sym,info,btn);wrap.append(row)
  }
  results.append(wrap)
@@ -99,32 +102,81 @@ el('device-new').addEventListener('click',()=>{const open=el('device-create-pane
 el('device-cancel').addEventListener('click',()=>{show('device-create-panel',false);el('device-new').setAttribute('aria-expanded','false')});
 el('device-close-detail').addEventListener('click',()=>{selectedDeviceId=null;show('device-detail',false)});
 // Real command API: server is authoritative; never report success from a click alone.
-el('device-unlock-test').addEventListener('click',async()=>{
- const id=selectedDeviceId,status=el('device-detail-status'),btn=el('device-unlock-test');
- if(!id)return;
- btn.disabled=true;
- status.textContent='正在建立 ESP32 序列文字測試指令（不會通電）…';
+let activeTest=null;
+let liveBusy=false;
+function resetLive(){
+ el('live-network').textContent='未連線';el('live-heartbeat').textContent='尚未收到心跳';el('live-last').textContent='無紀錄';el('live-network').style.color='#f87171';el('live-heartbeat').style.color='#94a3b8';
+ if(activeTest?.device===selectedDeviceId)paint(activeTest);
+ else {el('test-send').textContent='尚未發送';el('test-claim').textContent='—';el('test-report').textContent='—';deviceLoading(el('test-result'),false);deviceLoading(testBtn,false);deviceLoading(cancelBtn,false);cancelBtn.textContent='取消指令發送';el('test-result').textContent='等待測試';el('test-result').style.color='#94a3b8';el('device-test-cancel').disabled=true;}
+}
+const deviceEventLabels={pending:['指令已排入佇列','等待裝置領取','#facc15'],claimed:['ESP32 已領取指令','等待執行回報','#67e8f9'],completed:['序列埠測試成功','未執行實體開鎖','#4ade80'],expired:['指令回報逾時','未收到裝置執行回報','#f87171'],cancelled:['指令取消成功','已取消指令','#94a3b8'],failed:['指令發送失敗','請檢查服務狀態','#f87171'],network:['連線異常','指令結果未確認','#facc15'],offline:['裝置已斷線','心跳回報逾時','#f87171'],online:['裝置恢復連線','已收到正常心跳','#4ade80']};
+function deviceToast(event,detail){const data=deviceEventLabels[event];if(!data)return;let stack=document.querySelector('.ikey-event-stack');if(!stack){stack=document.createElement('div');stack.className='ikey-event-stack';stack.setAttribute('aria-live','polite');document.body.append(stack)}const item=document.createElement('div');item.className='ikey-event-toast';item.style.setProperty('--event-color',data[2]);const content=document.createElement('div'),title=document.createElement('strong'),body=document.createElement('div'),close=document.createElement('button');title.textContent=data[0];title.style.color=data[2];body.textContent=(detail?detail+'｜':'')+data[1];close.textContent='×';close.setAttribute('aria-label','關閉通知');close.onclick=()=>item.remove();content.append(title,body);item.append(content,close);stack.append(item);while(stack.children.length>5)stack.firstElementChild.remove();setTimeout(()=>item.remove(),8000);}
+const deviceSounds={pending:'上傳中',claimed:'綁定中',completed:'上傳成功',expired:'連線異常',cancelled:'櫃門關閉',failed:'上傳失敗',network:'連線異常',offline:'連線異常',online:'綁定成功'};
+let deviceAudio=null;
+function playDeviceSound(event){try{if(!deviceSounds[event])return;if(deviceAudio)deviceAudio.pause();deviceAudio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_'+deviceSounds[event]+'.wav'));deviceAudio.volume=.75;deviceAudio.play().catch(()=>{});}catch{}}
+window.iKeyMonitorNotify=(event,detail)=>{deviceToast(event,detail);playDeviceSound(event);};
+const previousDeviceOnline=new Map();
+async function refreshLive(){
+ if(liveBusy||document.hidden||results.getClientRects().length===0)return;
+ const nodes=[...results.querySelectorAll('[data-live-id]')],ids=[...new Set([...nodes.map(n=>n.dataset.liveId),selectedDeviceId].filter(Boolean))];
+ if(!ids.length)return;liveBusy=true;
  try{
-  const response=await fetch('/api/serial-test/admin/commands',{
-   method:'POST',credentials:'same-origin',cache:'no-store',
-   headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:id})
-  });
-  const data=await response.json();
-  if(!response.ok||data.success!==true)throw Error(data.message||data.code||'指令建立失敗');
-  status.textContent='指令已建立，等待 ESP32 回報：'+data.command_id;
-  for(let i=0;i<18;i++){
-   await new Promise(resolve=>setTimeout(resolve,2500));
-   const r=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(data.command_id),{credentials:'same-origin',cache:'no-store'});
-   const result=await r.json();
-   if(!r.ok||result.success!==true)throw Error(result.message||result.code||'查詢失敗');
-   if(selectedDeviceId!==id)return;
-   if(result.status==='completed'){status.textContent='ESP32 已回報 TEST_UNLOCK_SUCCESS（僅印字，未通電）';return;}
-   if(result.status==='expired'){status.textContent='指令已逾時，ESP32 未完成回報';return;}
-   status.textContent=result.status==='claimed'?'ESP32 已領取指令，等待完成回報…':'指令排隊中，等待 ESP32 領取…';
-  }
-  if(selectedDeviceId===id)status.textContent='等待回報逾時，請檢查 ESP32 序列監控視窗';
- }catch(err){if(selectedDeviceId===id)status.textContent='無法建立或完成測試：'+(err.message||'未知錯誤')}
- finally{btn.disabled=false}
+ const rows=[];let serverTime;
+ for(let i=0;i<ids.length;i+=50){
+ const r=await fetch('/api/admin/devices/heartbeat-status?ids='+encodeURIComponent(ids.slice(i,i+50).join(',')),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error('HTTP '+r.status);rows.push(...d.rows);serverTime=d.server_time;
+ }
+ const map=new Map(rows.map(x=>[x.device_id,x]));
+ let offline=false,online=false;for(const x of rows){if(!x.last_seen_at||typeof x.online!=='boolean')continue;const prev=previousDeviceOnline.get(x.device_id);if(prev===true&&!x.online){offline=true;deviceToast('offline',x.device_id);}if(prev===false&&x.online){online=true;deviceToast('online',x.device_id);}previousDeviceOnline.set(x.device_id,x.online);}if(offline)playDeviceSound('offline');else if(online)playDeviceSound('online');
+ function state(x){if(!x?.last_seen_at)return ['未連線','尚未收到心跳','#f87171'];const age=Date.parse(serverTime)-Date.parse(x.last_seen_at);return x.online?[age>60000?'連線異常':'連線正常',age>60000?'心跳延遲':'心跳正常',age>60000?'#facc15':'#4ade80']:['已斷線','心跳逾時','#f87171'];}
+ for(const n of results.querySelectorAll('[data-live-id]')){if(!map.has(n.dataset.liveId))continue;const a=state(map.get(n.dataset.liveId));n.textContent='登錄狀態：'+n.dataset.registration+' · '+a[0]+' · '+a[1];n.style.color=a[2];}
+ if(selectedDeviceId&&map.has(selectedDeviceId)){const x=map.get(selectedDeviceId),a=state(x);el('live-network').textContent=a[0];el('live-heartbeat').textContent=a[1];el('live-network').style.color=a[2];el('live-heartbeat').style.color=a[2];el('live-last').textContent=x.last_seen_at?new Date(x.last_seen_at).toLocaleString():'—';}
+ }catch(e){for(const n of results.querySelectorAll('[data-live-id]')){n.textContent='登錄狀態：'+n.dataset.registration+' · 監控讀取異常';n.style.color='#facc15';}el('live-network').textContent='監控讀取異常';el('live-network').style.color='#facc15';el('live-heartbeat').textContent='心跳狀態未確認';el('live-last').textContent='—';}
+ finally{liveBusy=false;}
+}
+setInterval(refreshLive,10000);
+
+const cancelBtn=el('device-test-cancel'),testBtn=el('device-unlock-test');
+const terminal=t=>['completed','expired','cancelled','failed','network'].includes(t.state);
+function deviceLoading(node,on){node.classList.toggle('device-loading',on);node.setAttribute('aria-busy',String(on))}
+function paint(t){
+ if(t.lastSoundState!==t.state){t.lastSoundState=t.state;playDeviceSound(t.state);deviceToast(t.state,t.device);}
+ if(selectedDeviceId!==t.device)return;
+ el('test-send').textContent=t.command?'已發送':t.state==='failed'?'發送失敗':t.state==='network'?'發送結果未確認':'發送中';
+ el('test-claim').textContent=t.claimed?'已領取':t.state==='pending'?'等待領取':'—';
+ el('test-report').textContent=t.state==='completed'?'SERIAL_PRINTED':'—';
+ el('test-result').textContent=({sending:'正在發送',pending:'指令已排入佇列，等待裝置領取',claimed:'等待執行回報',completed:'序列埠測試成功，未執行實體開鎖',expired:'回報逾時',cancelled:'已取消發送',failed:'指令發送失敗',network:'連線異常／結果未確認'})[t.state];
+ el('test-result').style.color=({sending:'#67d8ed',pending:'#facc15',claimed:'#67d8ed',completed:'#4ade80',expired:'#f87171',cancelled:'#94a3b8',failed:'#f87171',network:'#fb923c'})[t.state]||'#94a3b8';
+ deviceLoading(el('test-result'),!terminal(t));deviceLoading(testBtn,!terminal(t));deviceLoading(cancelBtn,t.cancelling);cancelBtn.textContent=t.cancelling?'正在取消…':'取消指令發送';
+ cancelBtn.disabled=t.state!=='pending'||t.cancelling;
+}
+testBtn.addEventListener('click',async()=>{
+ if(!selectedDeviceId||activeTest&&!terminal(activeTest))return;
+ const t=activeTest={device:selectedDeviceId,state:'sending',command:null,claimed:false,cancelling:false};
+ testBtn.disabled=true;el('device-detail-status').textContent='序列埠測試，不會驅動馬達。';paint(t);
+ try{
+ const r=await fetch('/api/serial-test/admin/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:t.device})});
+ const d=await r.json();if(!r.ok||!d.success){t.state='failed';return;}
+ t.command=d.command_id;t.state=d.status;paint(t);
+ for(let i=0;i<24&&!terminal(t);i++){
+ await new Promise(resolve=>setTimeout(resolve,2500));if(terminal(t))break;
+ const q=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(t.command),{credentials:'same-origin',cache:'no-store'});
+ const v=await q.json();if(terminal(t))break;
+ if(!q.ok||!v.success)throw Error('status');
+ t.state=v.status;t.claimed=t.claimed||['claimed','completed'].includes(v.status);paint(t);
+ }
+ if(!terminal(t))t.state='network';
+ }catch(e){if(!terminal(t))t.state='network';}
+ finally{paint(t);deviceLoading(testBtn,false);testBtn.disabled=false;}
+});
+cancelBtn.addEventListener('click',async()=>{
+ const t=activeTest;if(!t||t.device!==selectedDeviceId||t.state!=='pending'||t.cancelling)return;
+ t.cancelling=true;paint(t);
+ try{
+ const r=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(t.command)+'/cancel',{method:'POST',credentials:'same-origin'});
+ const d=await r.json();if(r.ok&&d.success)t.state='cancelled';
+ else if(selectedDeviceId===t.device)el('device-detail-status').textContent=r.status===409?'未能取消：指令已領取、逾時或取消。':r.status===503?'取消服務異常（503），請稍後重試。':r.status===403?'取消權限驗證失敗（403）。':'取消失敗（HTTP '+r.status+'）。';
+ }catch(e){if(selectedDeviceId===t.device)el('device-detail-status').textContent='取消請求連線異常，結果未確認。';}
+ finally{t.cancelling=false;paint(t);}
 });
 el('device-delete').addEventListener('click',async()=>{
  const id=selectedDeviceId,status=el('device-delete-status'),btn=el('device-delete');
@@ -149,4 +201,80 @@ window.addEventListener('ikey:session-verified',event=>{if(event.detail?.role===
 <script>document.getElementById("admin-open-devices").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=true;document.getElementById("device-management-region").hidden=false});document.getElementById("admin-back-dashboard").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=false;document.getElementById("device-management-region").hidden=true});</script>
 <script>document.getElementById("admin-open-announcements").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=true;document.getElementById("admin-accounts-region").hidden=true;document.getElementById("device-management-region").hidden=true;document.getElementById("announcement-management-region").hidden=false});document.getElementById("announcement-back-dashboard").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=false;document.getElementById("announcement-management-region").hidden=true});</script>
 </section>
-</main></div></body></html>
+<section id="monitor-region" hidden><button id="monitor-back" class="device-btn">← 返回系統管理控制台</button><div class="device-panel"><h2 id="monitor-title"></h2><p id="monitor-status" role="status"></p><div id="api-filters" hidden><input id="api-search" placeholder="搜尋 API 路徑、方法、中文功能" aria-label="搜尋 API"><select id="api-life" aria-label="生命週期"><option value="">全部生命週期</option><option value="registered">已註冊／啟用待確認</option><option value="retired">已退役</option><option value="unknown">待確認</option></select><select id="api-health-filter" aria-label="健康狀態"><option value="">全部健康狀態</option><option>正常</option><option>異常</option><option>延遲</option><option>尚未驗證</option><option>請求遭拒</option></select></div><div id="unlock-filters" hidden><input id="unlock-search" placeholder="搜尋裝置 ID、指令 ID、狀態、時間" aria-label="搜尋開鎖指令"><select id="unlock-state" aria-label="指令狀態"><option value="">全部狀態</option><option value="pending">等待領取</option><option value="claimed">等待回報</option><option value="completed">序列埠測試完成</option><option value="expired">回報逾時</option><option value="cancelled">已取消</option></select></div><div id="monitor-content" style="overflow-x:auto"></div></div></section>
+<style>
+#unlock-filters:not([hidden]){display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}#unlock-filters input,#unlock-filters select{background:#14263b;color:#e2e8f0;border:1px solid #48627b;border-radius:8px;padding:10px}#unlock-filters input{flex:1;min-width:180px}.unlock-summary{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.unlock-chip{border:1px solid currentColor;border-radius:8px;padding:10px;background:#ffffff08}.unlock-state{font-weight:600;white-space:nowrap}main.projects-page.super-admin-fluid{width:100%;max-width:none;min-width:0;margin-inline:0;padding-inline:24px}
+@media(max-width:760px){main.projects-page.super-admin-fluid{padding-inline:16px}}
+#api-drawer[hidden]{display:none!important}#api-drawer{position:fixed;right:0;top:0;bottom:0;width:min(540px,100vw);box-sizing:border-box;overflow:auto;background:#111d2f;color:#e2e8f0;border-left:1px solid #48627b;padding:24px;z-index:1000;box-shadow:-12px 0 32px #0006}#api-drawer p{overflow-wrap:anywhere}#api-drawer progress{width:100%;accent-color:#67d8ed}.detail-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}.detail-tabs [aria-pressed=true]{outline:2px solid #67d8ed}#monitor-region tr.api-selected{outline:2px solid #67d8ed;outline-offset:-2px}#monitor-region tr[tabindex]{cursor:pointer}
+#monitor-region[hidden],#api-filters[hidden]{display:none!important}
+#monitor-region{margin-top:24px;min-width:0;color:#e2e8f0}
+#monitor-region .device-panel{padding:clamp(16px,2.5vw,30px);margin-top:18px;min-width:0}
+#monitor-title{font-size:24px;margin:0 0 8px}
+#monitor-status{color:#9fb4cc;font-size:13px;margin:0 0 20px}
+#api-filters{display:grid;grid-template-columns:minmax(200px,2fr) repeat(2,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+#api-filters input,#api-filters select{box-sizing:border-box;width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid #3b526c;border-radius:9px;background:#101d30;color:#e2e8f0;font:inherit;font-size:14px;color-scheme:dark}
+#api-filters :focus-visible{outline:2px solid #67d8ed;outline-offset:2px}
+#monitor-content{min-width:0;overflow:visible!important}
+.monitor-scroll{overflow-x:auto;border:1px solid #30445d;border-radius:12px;margin:14px 0 24px;scrollbar-color:#49637e #101b2c}
+#monitor-region table{width:100%;border-collapse:collapse;text-align:left;margin:0;font-size:14px;line-height:1.55;min-width:760px}
+#monitor-region td,#monitor-region th{padding:13px 14px;border-bottom:1px solid #293b52;vertical-align:middle;white-space:nowrap;overflow-wrap:normal}
+#monitor-region th{background:#1c3048;color:#b9cce0;font-weight:600}
+#monitor-region tbody tr:nth-child(even){background:#16243a}
+#monitor-region tbody tr:hover{background:#20344d}
+#monitor-region tbody tr:last-child td{border-bottom:0}
+#monitor-region .api-path{display:block;font-family:ui-monospace,monospace;font-size:12px;color:#9fb4cc;white-space:normal;overflow-wrap:anywhere;max-width:560px;margin-top:5px}
+#monitor-region .api-method{display:inline-block;font-size:11px;font-weight:700;color:#9edcf1;margin-right:8px}
+#monitor-region .api-sub{display:block;color:#9fb4cc;font-size:12px;margin-top:4px}
+#monitor-region .api-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:16px 0}
+#monitor-region .api-summary>div{border:1px solid #30445d;border-radius:10px;background:#132238;padding:12px}
+#monitor-region .api-summary strong{display:block;font-size:24px;margin-top:5px;font-variant-numeric:tabular-nums}
+#monitor-region .api-summary small{color:#a6b9ce}
+#monitor-region p{line-height:1.65;font-size:13px;color:#b5c6da}
+@media(max-width:700px){#api-filters{grid-template-columns:1fr 1fr}#api-search{grid-column:1/-1}#monitor-region .device-panel{padding:14px}}
+</style>
+<script>(()=>{'use strict';
+const el=id=>document.getElementById(id),region=el('monitor-region'),content=el('monitor-content');let mode='',timer=null,busy=false,lastApi=null;
+const names={pending:'等待領取',claimed:'ESP32 已領取／等待回報',completed:'序列埠測試完成',expired:'回報逾時',cancelled:'已取消'};
+function table(headers,rows){const t=document.createElement('table'),h=t.createTHead().insertRow();for(const v of headers){const c=document.createElement('th');c.textContent=v;h.append(c)}const b=t.createTBody();for(const row of rows){const tr=b.insertRow();for(const v of row){const c=tr.insertCell();if(v instanceof Node)c.append(v);else c.textContent=v??'—'}}const wrap=document.createElement('div');wrap.className='monitor-scroll';wrap.append(t);content.append(wrap)}
+function label(s){const p=document.createElement('p');p.textContent=s;content.append(p)}
+function status(x){return x.active?(!x.active.ok?'異常':x.active.ms>=2000?'延遲':'正常'):!x.count?'尚未驗證':x.code===0||x.code>=500?'異常':x.code>=400?'請求遭拒':x.ms>=2000?'延遲':'正常'}
+function lamp(v){const n=document.createElement('span');n.textContent='● '+v;n.style.color=({'正常':'#4ade80','異常':'#f87171','延遲':'#facc15','請求遭拒':'#fb923c','尚未驗證':'#94a3b8'})[v];return n}
+function stackNode(main,sub){const n=stack('',sub);n.prepend(main);return n}
+function stack(main,sub){const n=document.createElement('div');n.textContent=main;const a=document.createElement('small');a.className='api-sub';a.textContent=sub;n.append(a);return n}
+function apiName(x){const n=document.createElement('div'),m=document.createElement('span'),p=document.createElement('code');m.className='api-method';m.textContent=x.key.split(' ')[0];n.append(m,document.createTextNode(x.description));p.className='api-path';p.textContent=x.key.slice(x.key.indexOf(' ')+1);n.append(p);return n}
+function dateLabel(v){return v?new Date(v).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'—'}
+let selectedApi=null,detailTab='詳細說明';
+const drawer=document.createElement('aside');drawer.id='api-drawer';drawer.hidden=true;drawer.setAttribute('aria-label','API 詳細監控');region.append(drawer);
+const titles={'GET /api/admin/accounts':'查詢系統帳號及角色','GET /api/health':'檢查後端健康狀態','POST /api/device/heartbeat':'接收裝置心跳','GET /api/device/serial-test/next':'領取待執行測試指令','POST /api/device/serial-test/report':'回報測試指令結果','DELETE /api/devices/:deviceId':'刪除指定裝置','POST /api/line/webhook':'接收 LINE 事件','POST /api/auth/login':'登入身分驗證','POST /api/auth/logout':'登出工作階段','POST /api/auth/register':'註冊帳號','GET /api/auth/me':'查詢目前登入身分','GET /api/devices':'查詢裝置清冊','GET /api/projects':'查詢專案清冊','POST /api/projects':'建立專案','POST /api/projects/join':'加入專案','GET /api/admin/monitor/apis':'查詢 API 監控統計','GET /api/admin/monitor/unlocks':'查詢開鎖指令紀錄','GET /api/admin/devices/heartbeat-status':'查詢裝置心跳狀態'};
+function closeDetail(){selectedApi=null;drawer.hidden=true}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail()});
+function detail(d){if(!selectedApi)return;const x=d.rows.find(v=>v.key===selectedApi);if(!x){closeDetail();return}const scroll=drawer.scrollTop;drawer.replaceChildren();drawer.hidden=false;
+function add(tag,value,parent=drawer){const n=document.createElement(tag);n.textContent=value;parent.append(n);return n}
+const close=add('button','× 關閉');close.className='device-btn';close.onclick=closeDetail;
+add('h2',titles[x.key]||x.description);add('p',x.key);drawer.append(lamp(status(x)));
+const tabs=add('div','');tabs.className='detail-tabs';for(const t of ['詳細說明','統計分析','請求紀錄','異常分析','生命週期']){const b=add('button',t,tabs);b.className='device-btn';b.setAttribute('aria-pressed',String(t===detailTab));b.onclick=()=>{detailTab=t;detail(d)}}
+const events=d.events.filter(e=>e.key===x.key).slice().reverse(),n=events.length;
+if(detailTab==='詳細說明'){add('h3','功能與操作');add('p',titles[x.key]||x.description+'：'+x.key+'（逐支功能尚待原始碼核對）');add('p','HTTP 方法：'+x.key.split(' ')[0]+'；路徑參數：'+([...x.key.matchAll(/:([\w]+)/g)].map(m=>m[1]).join('、')||'無'));add('p','權限、請求內容、回傳格式與資料表：尚待逐支核對，不推定。');add('p','監測方式：'+(x.active?'主動 HTTP':'Render 請求資料')+'；最近回應：'+(x.code??'—')+'；最近時間：'+dateLabel(x.active?.time||x.last));}
+if(detailTab==='統計分析'){add('p','統計範圍：Render 最近 100 筆紀錄中屬於此 API 的 '+n+' 筆；非完整歷史。');if(!n)add('p','尚無資料');else{const ms=events.map(e=>e.ms).filter(Number.isFinite).sort((a,b)=>a-b);add('p','平均延遲：'+(ms.length?Math.round(ms.reduce((a,b)=>a+b,0)/ms.length)+' ms':'—')+'；P95：'+(ms.length?ms[Math.ceil(ms.length*.95)-1]+' ms':'—'));add('h3','回應延遲趨勢');const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 340 130');svg.style.width='100%';const max=Math.max(1,...ms);const pts=events.filter(e=>Number.isFinite(e.ms));const line=document.createElementNS(svg.namespaceURI,'polyline');line.setAttribute('points',pts.map((e,i)=>(15+i*310/Math.max(1,pts.length-1))+','+(115-e.ms/max*100)).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','#67d8ed');line.setAttribute('stroke-width','2');svg.append(line);drawer.append(svg);add('p','最高刻度：'+max+' ms');add('h3','HTTP 回應分布');for(const [name,test] of [['2xx',e=>e.code>=200&&e.code<300],['3xx',e=>e.code>=300&&e.code<400],['4xx',e=>e.code>=400&&e.code<500],['5xx',e=>e.code>=500],['中斷／其他',e=>!e.code||e.code<200]]){const count=events.filter(test).length;add('p',name+'：'+count+' / '+n);const bar=add('progress','');bar.max=n;bar.value=count;}}}
+if(detailTab==='請求紀錄'||detailTab==='異常分析'){const list=detailTab==='異常分析'?events.filter(e=>!e.code||e.code>=400):events;if(!list.length)add('p','目前保留的紀錄中無符合資料');for(const e of list)add('p',dateLabel(e.time)+' ｜ HTTP '+(e.code||'中斷')+' ｜ '+e.ms+' ms');if(detailTab==='異常分析')add('p','排查方向：4xx 檢查參數及權限；5xx 檢查服務及資料庫；中斷檢查網路。實際根因須核對日誌。')}
+if(detailTab==='生命週期'){add('p',x.lifecycle==='registered'?'已註冊／啟用待確認':x.lifecycle==='retired'?'已退役':'待確認');add('p','版本、替代 API、退役原因：尚無已核實紀錄。')}
+drawer.scrollTop=scroll;}
+function renderApis(d){const oldScroll=content.querySelector('.monitor-scroll')?.scrollLeft||0;content.replaceChildren();label('HTTP 監控來源：Render 正式後端實際請求（非 Render 官方 Request Logs）。');label(d.sourceStatus==='collecting'?'正式後端正在收集請求；重啟後統計重置，尚未持久化。':'非 Render 環境或資料來源未確認，暫不收集。');label('Supabase 獨立健康檢查：'+(d.database.ok?'正常':'異常')+' / '+d.database.ms+' ms；統計起點：'+d.startedAt);
+const summary=document.createElement('div');summary.className='api-summary';for(const [name,num] of [['全部 API',d.rows.length],...['正常','延遲','異常','請求遭拒','尚未驗證'].map(k=>[k,d.rows.filter(x=>status(x)===k).length])]){const c=document.createElement('div'),l=document.createElement('small'),v=document.createElement('strong');l.textContent=name;v.textContent=num;c.append(l,v);summary.append(c)}content.append(summary);
+const q=el('api-search').value.trim().toLowerCase(),life=el('api-life').value,h=el('api-health-filter').value;
+const rows=d.rows.filter(x=>(x.key+' '+x.description).toLowerCase().includes(q)&&(!life||x.lifecycle===life)&&(!h||status(x)===h));
+label('符合條件：'+rows.length+' / '+d.rows.length+'；已註冊不等於完整功能已啟用。');
+table(['API 功能／路徑','健康狀態','生命週期','最近檢查／請求','延遲／成功率','錯誤統計'],rows.map(x=>[apiName(x),stackNode(lamp(status(x)),x.active?'主動 HTTP':'Render 請求資料'),x.lifecycle==='registered'?stack('已註冊','啟用待確認'):x.lifecycle==='retired'?'已退役':'待確認',dateLabel(x.active?.time||x.last),stack(x.active?x.active.ms+' ms':x.count?x.ms+' ms':'—',x.count?'成功率 '+(100*x.ok/x.count).toFixed(1)+'%':'成功率 —'),stack('4xx：'+(x.client??'—')+'　5xx：'+(x.server??'—'),'中斷：'+(x.aborted??'—'))]));
+const list=content.querySelector('.monitor-scroll');if(list){list.scrollLeft=oldScroll;[...list.querySelectorAll('tbody tr')].forEach((tr,i)=>{const x=rows[i];tr.tabIndex=0;tr.classList.toggle('api-selected',selectedApi===x.key);tr.onclick=()=>{selectedApi=x.key;detailTab='詳細說明';detail(d);list.querySelectorAll('tr').forEach(v=>v.classList.toggle('api-selected',v===tr))};tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tr.click()}}})}detail(d);label('最近 100 筆 Render API 回應');table(['時間','API','HTTP','延遲'],d.events.map(x=>[dateLabel(x.time),x.key,x.code||'中斷',x.ms+' ms']));}
+for(const id of ['api-search','api-life','api-health-filter'])el(id).addEventListener(id==='api-search'?'input':'change',()=>{if(mode==='apis'&&lastApi)renderApis(lastApi)});
+let lastUnlock=null;const unlockSeen=new Map(),cancelBusy=new Set();let unlockBaseline=false,unlockReadError=false;const notifyUnlock=(event,detail)=>window.iKeyMonitorNotify?.(event,detail);function observeUnlocks(d){for(const x of d.rows){const prev=unlockSeen.get(x.command_id);if(unlockBaseline&&prev!==x.status&&(!prev||['pending','claimed'].includes(prev)))notifyUnlock(x.status,x.device_id);unlockSeen.set(x.command_id,x.status);}unlockBaseline=true;}const unlockColors={pending:'#facc15',claimed:'#67d8ed',completed:'#4ade80',expired:'#f87171',cancelled:'#94a3b8'};function unlockLamp(k){const n=document.createElement('span');n.className='unlock-state';n.style.color=unlockColors[k]||'#94a3b8';n.textContent=(['pending','claimed'].includes(k)?'':'● ')+(names[k]||k);if(['pending','claimed'].includes(k))n.classList.add('device-loading');return n}
+function renderUnlocks(d){content.replaceChildren();label('最近 100 筆指令；僅序列埠測試，非實體開鎖確認。');const summary=document.createElement('div');summary.className='unlock-summary';for(const k of Object.keys(names)){const b=document.createElement('button');b.className='unlock-chip';b.style.color=unlockColors[k];const total=d.rows.filter(x=>x.status===k).length;b.textContent=names[k]+'：'+total;if(total>0&&['pending','claimed'].includes(k))b.classList.add('device-loading');b.onclick=()=>{el('unlock-state').value=k;renderUnlocks(d)};summary.append(b)}content.append(summary);const q=el('unlock-search').value.trim().toLowerCase(),state=el('unlock-state').value;const rows=d.rows.filter(x=>(!state||x.status===state)&&[x.device_id,x.command_id,x.status,names[x.status],dateLabel(x.created_at),dateLabel(x.claimed_at),dateLabel(x.completed_at)].join(' ').toLowerCase().includes(q));label('符合條件：'+rows.length+' / '+d.rows.length);table(['裝置','來源','建立時間','領取時間','回報時間','狀態','操作'],rows.map(x=>{const b=document.createElement('button');b.className='device-btn';b.textContent='取消發送';b.disabled=x.status!=='pending'||cancelBusy.has(x.command_id);if(cancelBusy.has(x.command_id)){b.classList.add('device-loading');b.textContent='正在取消…';}b.onclick=async()=>{if(cancelBusy.has(x.command_id))return;cancelBusy.add(x.command_id);b.disabled=true;b.classList.add('device-loading');b.textContent='正在取消…';try{const r=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(x.command_id)+'/cancel',{method:'POST',credentials:'same-origin'});const data=await r.json();if(!r.ok||!data.success)throw Error('HTTP '+r.status);if(data.status==='cancelled'&&unlockSeen.get(x.command_id)!=='cancelled'){unlockSeen.set(x.command_id,'cancelled');notifyUnlock('cancelled',x.device_id);}await refresh()}catch(e){notifyUnlock('network',x.device_id+'｜取消結果未確認');el('monitor-status').textContent='取消未確認：'+e.message}finally{cancelBusy.delete(x.command_id);if(mode==='unlocks'&&lastUnlock)renderUnlocks(lastUnlock)}};return [x.device_id,'未記錄',dateLabel(x.created_at),dateLabel(x.claimed_at),dateLabel(x.completed_at),unlockLamp(x.status),b]}));}
+for(const id of ['unlock-search','unlock-state'])el(id).addEventListener(id==='unlock-search'?'input':'change',()=>{if(mode==='unlocks'&&lastUnlock)renderUnlocks(lastUnlock)});
+async function refresh(){if(!mode||busy)return;busy=true;const current=mode;if(current==='unlocks'){el('monitor-status').classList.add('device-loading');el('monitor-status').setAttribute('aria-busy','true');}try{const r=await fetch('/api/admin/monitor/'+current,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(mode!==current)return;if(!r.ok||!d.success)throw Error('HTTP '+r.status);
+if(current==='apis'){lastApi=d;renderApis(d);}
+else{unlockReadError=false;observeUnlocks(d);lastUnlock=d;renderUnlocks(d);}
+el('monitor-status').textContent='最後更新：'+new Date().toLocaleTimeString();
+}catch(e){if(mode===current){el('monitor-status').textContent='監控讀取異常：'+e.message+'（畫面可能為舊資料）';if(current==='unlocks'&&!unlockReadError){unlockReadError=true;notifyUnlock('network','開鎖監控讀取異常');}}}finally{busy=false;el('monitor-status').classList.remove('device-loading');el('monitor-status').setAttribute('aria-busy','false')}}
+function open(m){closeDetail();if(m==='unlocks'){unlockBaseline=false;unlockSeen.clear();}mode=m;lastApi=null;el('api-filters').hidden=m!=='apis';el('unlock-filters').hidden=m!=='unlocks';lastUnlock=null;document.querySelector('.admin-dashboard').hidden=true;region.hidden=false;el('monitor-title').textContent=m==='apis'?'API 序列監控':'開鎖監控';content.replaceChildren();refresh();clearInterval(timer);timer=setInterval(refresh,5000)}
+el('monitor-api').onclick=()=>open('apis');el('monitor-unlocks').onclick=()=>open('unlocks');el('monitor-back').onclick=()=>{closeDetail();mode='';clearInterval(timer);region.hidden=true;document.querySelector('.admin-dashboard').hidden=false};
+})();</script></main></div></body></html>
