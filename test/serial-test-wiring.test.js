@@ -55,8 +55,8 @@ test('firmware never actuates physical lock',()=>{
 test('super-admin UI treats only a reported serial completion as success',async()=>{
  const vm=require('node:vm');
  const page=fs.readFileSync(path.join(root,'public/super-admin.html'),'utf8');
- const start=page.indexOf('let activeTest=null;');
- const end=page.indexOf("el('device-delete').addEventListener",start);
+ const start=page.indexOf('const cancelBtn=');
+ const end=page.indexOf('cancelBtn.addEventListener',start);
  assert(start>=0&&end>start);
  const elements=new Map(),calls=[];
  function el(id){
@@ -65,7 +65,7 @@ test('super-admin UI treats only a reported serial completion as success',async(
  }
  const responses=[{success:true,command_id:'test-command',status:'pending'},
    {success:true,status:'claimed'},{success:true,status:'completed'}];
- vm.runInNewContext(page.slice(start,end),{el,selectedDeviceId:'ABCDEFGH',encodeURIComponent,
+ vm.runInNewContext('let activeTest=null;' + page.slice(start,end),{el,selectedDeviceId:'ABCDEFGH',encodeURIComponent,
   setTimeout(resolve){assert.notEqual(el('test-report').textContent,'SERIAL_PRINTED');resolve();},
   async fetch(url,options){calls.push([url,options.method||'GET']);return {ok:true,json:async()=>responses.shift()};}
  });
