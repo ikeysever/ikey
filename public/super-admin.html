@@ -187,24 +187,55 @@ window.addEventListener('ikey:session-verified',event=>{if(event.detail?.role===
 <script>document.getElementById("admin-open-announcements").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=true;document.getElementById("admin-accounts-region").hidden=true;document.getElementById("device-management-region").hidden=true;document.getElementById("announcement-management-region").hidden=false});document.getElementById("announcement-back-dashboard").addEventListener("click",()=>{document.querySelector(".admin-dashboard").hidden=false;document.getElementById("announcement-management-region").hidden=true});</script>
 </section>
 <section id="monitor-region" hidden><button id="monitor-back" class="device-btn">← 返回系統管理控制台</button><div class="device-panel"><h2 id="monitor-title"></h2><p id="monitor-status" role="status"></p><div id="api-filters" hidden><input id="api-search" placeholder="搜尋 API 路徑、方法、中文功能" aria-label="搜尋 API"><select id="api-life" aria-label="生命週期"><option value="">全部生命週期</option><option value="registered">已註冊／啟用待確認</option><option value="retired">已退役</option><option value="unknown">待確認</option></select><select id="api-health-filter" aria-label="健康狀態"><option value="">全部健康狀態</option><option>正常</option><option>異常</option><option>延遲</option><option>尚未驗證</option><option>請求遭拒</option></select></div><div id="monitor-content" style="overflow-x:auto"></div></div></section>
-<style>#monitor-region[hidden]{display:none}#monitor-region table{width:100%;border-collapse:collapse;text-align:left;margin:16px 0}#monitor-region td,#monitor-region th{padding:10px;border-bottom:1px solid #34465a;overflow-wrap:anywhere}</style>
+<style>
+#monitor-region[hidden],#api-filters[hidden]{display:none!important}
+#monitor-region{margin-top:24px;min-width:0;color:#e2e8f0}
+#monitor-region .device-panel{padding:clamp(16px,2.5vw,30px);margin-top:18px;min-width:0}
+#monitor-title{font-size:24px;margin:0 0 8px}
+#monitor-status{color:#9fb4cc;font-size:13px;margin:0 0 20px}
+#api-filters{display:grid;grid-template-columns:minmax(200px,2fr) repeat(2,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+#api-filters input,#api-filters select{box-sizing:border-box;width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid #3b526c;border-radius:9px;background:#101d30;color:#e2e8f0;font:inherit;font-size:14px;color-scheme:dark}
+#api-filters :focus-visible{outline:2px solid #67d8ed;outline-offset:2px}
+#monitor-content{min-width:0;overflow:visible!important}
+.monitor-scroll{overflow-x:auto;border:1px solid #30445d;border-radius:12px;margin:14px 0 24px;scrollbar-color:#49637e #101b2c}
+#monitor-region table{width:100%;border-collapse:collapse;text-align:left;margin:0;font-size:13px;line-height:1.55;min-width:760px}
+#monitor-region td,#monitor-region th{padding:13px 14px;border-bottom:1px solid #293b52;vertical-align:middle;white-space:nowrap;overflow-wrap:normal}
+#monitor-region th{background:#1c3048;color:#b9cce0;font-weight:600}
+#monitor-region tbody tr:nth-child(even){background:#16243a}
+#monitor-region tbody tr:hover{background:#20344d}
+#monitor-region tbody tr:last-child td{border-bottom:0}
+#monitor-region .api-path{display:block;font-family:ui-monospace,monospace;font-size:12px;color:#9fb4cc;white-space:normal;overflow-wrap:anywhere;max-width:360px;margin-top:5px}
+#monitor-region .api-method{display:inline-block;font-size:11px;font-weight:700;color:#9edcf1;margin-right:8px}
+#monitor-region .api-sub{display:block;color:#9fb4cc;font-size:12px;margin-top:4px}
+#monitor-region .api-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:16px 0}
+#monitor-region .api-summary>div{border:1px solid #30445d;border-radius:10px;background:#132238;padding:12px}
+#monitor-region .api-summary strong{display:block;font-size:24px;margin-top:5px;font-variant-numeric:tabular-nums}
+#monitor-region .api-summary small{color:#a6b9ce}
+#monitor-region p{line-height:1.65;font-size:13px;color:#b5c6da}
+@media(max-width:700px){#api-filters{grid-template-columns:1fr 1fr}#api-search{grid-column:1/-1}#monitor-region .device-panel{padding:14px}}
+</style>
 <script>(()=>{'use strict';
 const el=id=>document.getElementById(id),region=el('monitor-region'),content=el('monitor-content');let mode='',timer=null,busy=false,lastApi=null;
 const names={pending:'等待領取',claimed:'ESP32 已領取／等待回報',completed:'序列埠測試完成',expired:'回報逾時',cancelled:'已取消'};
-function table(headers,rows){const t=document.createElement('table'),h=t.createTHead().insertRow();for(const v of headers){const c=document.createElement('th');c.textContent=v;h.append(c)}const b=t.createTBody();for(const row of rows){const tr=b.insertRow();for(const v of row){const c=tr.insertCell();if(v instanceof Node)c.append(v);else c.textContent=v??'—'}}content.append(t)}
+function table(headers,rows){const t=document.createElement('table'),h=t.createTHead().insertRow();for(const v of headers){const c=document.createElement('th');c.textContent=v;h.append(c)}const b=t.createTBody();for(const row of rows){const tr=b.insertRow();for(const v of row){const c=tr.insertCell();if(v instanceof Node)c.append(v);else c.textContent=v??'—'}}const wrap=document.createElement('div');wrap.className='monitor-scroll';wrap.append(t);content.append(wrap)}
 function label(s){const p=document.createElement('p');p.textContent=s;content.append(p)}
 function status(x){return x.active?(!x.active.ok?'異常':x.active.ms>=2000?'延遲':'正常'):!x.count?'尚未驗證':x.code===0||x.code>=500?'異常':x.code>=400?'請求遭拒':x.ms>=2000?'延遲':'正常'}
 function lamp(v){const n=document.createElement('span');n.textContent='● '+v;n.style.color=({'正常':'#4ade80','異常':'#f87171','延遲':'#facc15','請求遭拒':'#fb923c','尚未驗證':'#94a3b8'})[v];return n}
+function stackNode(main,sub){const n=stack('',sub);n.prepend(main);return n}
+function stack(main,sub){const n=document.createElement('div');n.textContent=main;const a=document.createElement('small');a.className='api-sub';a.textContent=sub;n.append(a);return n}
+function apiName(x){const n=document.createElement('div'),m=document.createElement('span'),p=document.createElement('code');m.className='api-method';m.textContent=x.key.split(' ')[0];n.append(m,document.createTextNode(x.description));p.className='api-path';p.textContent=x.key.slice(x.key.indexOf(' ')+1);n.append(p);return n}
+function dateLabel(v){return v?new Date(v).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'—'}
 function renderApis(d){content.replaceChildren();label('主動檢查：每 30 秒檢查 Health API 與 Supabase；其他 API 依實際請求判斷。');label('Supabase：'+(d.database.ok?'正常':'異常')+' / '+d.database.ms+' ms；統計起點：'+d.startedAt);
+const summary=document.createElement('div');summary.className='api-summary';for(const [name,num] of [['全部 API',d.rows.length],...['正常','延遲','異常','請求遭拒','尚未驗證'].map(k=>[k,d.rows.filter(x=>status(x)===k).length])]){const c=document.createElement('div'),l=document.createElement('small'),v=document.createElement('strong');l.textContent=name;v.textContent=num;c.append(l,v);summary.append(c)}content.append(summary);
 const q=el('api-search').value.trim().toLowerCase(),life=el('api-life').value,h=el('api-health-filter').value;
 const rows=d.rows.filter(x=>(x.key+' '+x.description).toLowerCase().includes(q)&&(!life||x.lifecycle===life)&&(!h||status(x)===h));
 label('符合條件：'+rows.length+' / '+d.rows.length+'；已註冊不等於完整功能已啟用。');
-table(['方法／路徑','中文功能分類','生命週期','健康燈號','檢查方式','最後檢查／請求','延遲','HTTP 成功率','4xx','5xx','中斷'],rows.map(x=>[x.key,x.description,x.lifecycle==='registered'?'已註冊／啟用待確認':x.lifecycle==='retired'?'已退役':'待確認',lamp(status(x)),x.active?'主動 HTTP':'被動請求',x.active?.time||x.last,x.active?x.active.ms+' ms':x.count?x.ms+' ms':'—',x.count?(100*x.ok/x.count).toFixed(1)+'%':'—',x.client,x.server,x.aborted]));
-label('最近 100 筆 API 回應');table(['時間','API','HTTP','延遲'],d.events.map(x=>[x.time,x.key,x.code||'中斷',x.ms+' ms']));}
+table(['API 功能／路徑','健康狀態','生命週期','最近檢查／請求','延遲／成功率','錯誤統計'],rows.map(x=>[apiName(x),stackNode(lamp(status(x)),x.active?'主動 HTTP':'被動請求'),x.lifecycle==='registered'?stack('已註冊','啟用待確認'):x.lifecycle==='retired'?'已退役':'待確認',dateLabel(x.active?.time||x.last),stack(x.active?x.active.ms+' ms':x.count?x.ms+' ms':'—',x.count?'成功率 '+(100*x.ok/x.count).toFixed(1)+'%':'成功率 —'),stack('4xx：'+(x.client??'—')+'　5xx：'+(x.server??'—'),'中斷：'+(x.aborted??'—'))]));
+label('最近 100 筆 API 回應');table(['時間','API','HTTP','延遲'],d.events.map(x=>[dateLabel(x.time),x.key,x.code||'中斷',x.ms+' ms']));}
 for(const id of ['api-search','api-life','api-health-filter'])el(id).addEventListener(id==='api-search'?'input':'change',()=>{if(mode==='apis'&&lastApi)renderApis(lastApi)});
 async function refresh(){if(!mode||busy)return;busy=true;const current=mode;try{const r=await fetch('/api/admin/monitor/'+current,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(mode!==current)return;if(!r.ok||!d.success)throw Error('HTTP '+r.status);content.replaceChildren();
 if(current==='apis'){lastApi=d;renderApis(d);}
-else{label('最近 100 筆指令；僅序列埠測試，非實體開鎖確認。');label(Object.keys(names).map(k=>names[k]+'：'+d.rows.filter(x=>x.status===k).length).join(' ｜ '));table(['裝置','來源','建立時間','領取時間','回報時間','狀態','操作'],d.rows.map(x=>{const b=document.createElement('button');b.className='device-btn';b.textContent='取消發送';b.disabled=x.status!=='pending';b.onclick=async()=>{b.disabled=true;try{const r=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(x.command_id)+'/cancel',{method:'POST',credentials:'same-origin'});if(!r.ok)throw Error('HTTP '+r.status);await refresh()}catch(e){el('monitor-status').textContent='取消未確認：'+e.message}};return [x.device_id,'未記錄',x.created_at,x.claimed_at,x.completed_at,names[x.status]||x.status,b]}));}
+else{label('最近 100 筆指令；僅序列埠測試，非實體開鎖確認。');label(Object.keys(names).map(k=>names[k]+'：'+d.rows.filter(x=>x.status===k).length).join(' ｜ '));table(['裝置','來源','建立時間','領取時間','回報時間','狀態','操作'],d.rows.map(x=>{const b=document.createElement('button');b.className='device-btn';b.textContent='取消發送';b.disabled=x.status!=='pending';b.onclick=async()=>{b.disabled=true;try{const r=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(x.command_id)+'/cancel',{method:'POST',credentials:'same-origin'});if(!r.ok)throw Error('HTTP '+r.status);await refresh()}catch(e){el('monitor-status').textContent='取消未確認：'+e.message}};return [x.device_id,'未記錄',dateLabel(x.created_at),dateLabel(x.claimed_at),dateLabel(x.completed_at),names[x.status]||x.status,b]}));}
 el('monitor-status').textContent='最後更新：'+new Date().toLocaleTimeString();
 }catch(e){if(mode===current)el('monitor-status').textContent='監控讀取異常：'+e.message+'（畫面可能為舊資料）'}finally{busy=false}}
 function open(m){mode=m;lastApi=null;el('api-filters').hidden=m!=='apis';document.querySelector('.admin-dashboard').hidden=true;region.hidden=false;el('monitor-title').textContent=m==='apis'?'API 序列監控':'開鎖監控';content.replaceChildren();refresh();clearInterval(timer);timer=setInterval(refresh,5000)}
