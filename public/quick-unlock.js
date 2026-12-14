@@ -8,7 +8,7 @@
  const unlock=$('quick-request-unlock');
  const checked=new Set();
  const setStatus=s=>{status.textContent=s};
- const playQueued=()=>{try{const audio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_上傳中.wav'));audio.volume=0.5;audio.play().catch(()=>{});}catch{}};
+ const sounds={pending:'上傳中',claimed:'綁定中',completed:'上傳成功',expired:'連線異常',cancelled:'櫃門關閉',failed:'上傳失敗',network:'連線異常'};let notificationAudio;const playSound=event=>{try{if(!sounds[event])return;notificationAudio?.pause();notificationAudio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_'+sounds[event]+'.wav'));notificationAudio.volume=.5;notificationAudio.play().catch(()=>{});}catch{}};const playQueued=()=>playSound('pending');
  const request=async url=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!r.ok||data.success!==true)throw Error(data.message||'無法取得資料');return data};
  const scoped=()=>devices.filter(d=>d.project_id===project.value);
  const key=d=>d.project_id+':'+d.device_id;
@@ -103,17 +103,17 @@
   unlockPending=true;update();
   const messages=[];
   try{
-   let queued=false;
+   let queued=false,failed=false,unknown=false;
    for(const d of targets){
     setStatus('正在確認 '+d.device_id+' 的開鎖請求…');
     try{
      const response=await fetch('/api/projects/'+encodeURIComponent(d.project_id)+'/devices/'+encodeURIComponent(d.device_id)+'/unlock',{method:'POST',credentials:'same-origin'});
      const result=await response.json();
-     if(response.status===202&&result.code==='COMMAND_QUEUED')queued=true;
+     if(response.status===202&&result.code==='COMMAND_QUEUED')queued=true;else if(!response.ok||result.success===false)failed=true;
      messages.push(d.device_id+'：'+(result.message||result.code||'尚未取得執行回報'));
-    }catch{messages.push(d.device_id+'：無法確認請求結果');}
+    }catch{unknown=true;messages.push(d.device_id+'：無法確認請求結果');}
    }
-   setStatus(messages.join(' ｜ '));if(queued)playQueued();
+   setStatus(messages.join(' ｜ '));if(failed)playSound('failed');else if(unknown)playSound('network');else if(queued)playQueued();
   }finally{unlockPending=false;update();}
  });
  submit.addEventListener('click',async()=>{
@@ -126,18 +126,21 @@
    const r=await fetch('/api/serial-test/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:d.project_id,device_id:d.device_id})});
    const data=await r.json();
    if(!r.ok||!data.success)throw Error(data.code||'建立失敗');
-   const id=data.command_id;if(id&&data.status==='pending')playQueued();
+   const id=data.command_id;let previous=data.status;if(id)playSound(previous);
    setStatus('已建立測試指令，等待 ESP32 印字回報…');
    for(let i=0;i<16;i++){
     await new Promise(resolve=>setTimeout(resolve,2500));
     const sr=await fetch('/api/serial-test/commands/'+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});
     const state=await sr.json();
     if(!sr.ok)throw Error(state.code||'查詢失敗');
+    if(state.status!==previous){previous=state.status;playSound(previous);}
+    if(state.status==='cancelled'){setStatus('測試指令已取消');return;}
+    if(state.status==='claimed')setStatus('ESP32 已領取指令，等待執行回報…');
     if(state.status==='completed'){setStatus('ESP32 已回報 TEST_UNLOCK_SUCCESS（僅印字，未通電）');return;}
     if(state.status==='expired'){setStatus('測試指令逾時，ESP32 未完成回報');return;}
    }
-   setStatus('等待回報逾時，請查看 ESP32 序列監控視窗');
-  }catch(e){setStatus('測試失敗：'+e.message);}
+   playSound('network');setStatus('等待回報逾時，請查看 ESP32 序列監控視窗');
+  }catch(e){playSound('failed');setStatus('測試失敗：'+e.message);}
   finally{serialTestPending=false;update();}
  });
  const renameProject=$('quick-rename-project'),renameDevice=$('quick-rename-device'),renameName=$('quick-rename-name'),renameStatus=$('quick-rename-status');
