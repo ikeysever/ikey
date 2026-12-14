@@ -147,6 +147,7 @@ testBtn.addEventListener('click',async()=>{
  const r=await fetch('/api/serial-test/admin/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:t.device})});
  const d=await r.json();if(!r.ok||!d.success){t.state='failed';return;}
  t.command=d.command_id;t.state=d.status;paint(t);
+ if(t.command&&t.state==='pending'){try{const audio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_上傳中.wav'));audio.volume=0.5;audio.play().catch(()=>{});}catch{}}
  for(let i=0;i<24&&!terminal(t);i++){
  await new Promise(resolve=>setTimeout(resolve,2500));if(terminal(t))break;
  const q=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(t.command),{credentials:'same-origin',cache:'no-store'});
