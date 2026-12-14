@@ -166,6 +166,7 @@ function sameProjectOrigin(req){
 }
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
+require('./lib/project-basic-settings-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,getContext:projectDeviceContext});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
