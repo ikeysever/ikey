@@ -264,6 +264,13 @@ int request(const String& path,const String& method,const String& body,String& r
  }
  response=code>0?http.getString():"";http.end();return code;
 }
+unsigned long heartbeatAt=0;
+void heartbeat(){
+ heartbeatAt=millis();String response;
+ int code=request("/api/device/heartbeat","POST","{}",response,true);
+ if(code==200)Serial.println("[HEARTBEAT] SUCCESS");
+ else {Serial.printf("[HEARTBEAT] HTTP %d\n",code);if(code==401||code==403)token="";}
+}
 void authenticate(){
  JsonDocument d;d["device_id"]=DEVICE_ID;d["password"]=DEVICE_PASSWORD;
  String body,response;serializeJson(d,body);
@@ -272,7 +279,7 @@ void authenticate(){
  JsonDocument r;
  if(code==200 && deserializeJson(r,response)==DeserializationError::Ok &&
     r["success"]==true && r["access_token"].is<String>()){
-  token=r["access_token"].as<String>();Serial.println("[AUTH] SUCCESS");
+  token=r["access_token"].as<String>();Serial.println("[AUTH] SUCCESS");heartbeat();
  }
 }
 void poll(){
@@ -322,7 +329,10 @@ void loop(){
    // Never bypass TLS certificate verification when the clock is invalid.
   }else if(token.isEmpty()){
    if(!authAt||millis()-authAt>=15000){authAt=millis();authenticate();}
-  }else if(millis()-pollAt>=POLL_MS){pollAt=millis();poll();}
+  }else{
+   if(millis()-heartbeatAt>=30000)heartbeat();
+   if(!token.isEmpty()&&millis()-pollAt>=POLL_MS){pollAt=millis();poll();}
+  }
  }else{
   ntpStarted=false;timeReady=false;
   if(connecting && millis()-connectAt>=CONNECT_TIMEOUT){
