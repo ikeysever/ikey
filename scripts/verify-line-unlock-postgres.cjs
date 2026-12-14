@@ -13,6 +13,7 @@ const db=new Pool({connectionString:url.toString(),max:12});
 const sql=file=>fs.readFileSync(path.join(__dirname,'..','docs',file),'utf8');
 const migration=sql('migrations/20261214-line-unlock-webhook.sql');
 const rollback=sql('sql/20261214-line-unlock-webhook-rollback.sql');
+const reconcile=sql('sql/p02-a5-line-review-session.sql');
 const value=async(client,query,params)=>(await client.query(query,params)).rows[0].value;
 
 async function run(){
@@ -121,12 +122,78 @@ async function run(){
  assert.equal(await finish(otherLease,other,true),true);
  assert.equal(await claim(randomUUID()),null);
  assert.equal(await value(db,"SELECT result AS value FROM line_audit_logs WHERE unlock_event_id='order-first'"),'review_required');
- // Simulate operator reconciliation in the disposable database only.
- await db.query("UPDATE line_audit_logs SET result='reconciled',unlock_job=null WHERE unlock_event_id='order-first'");
+ const operator=await db.connect();
+ try{
+  await operator.query(reconcile);
+  const fingerprint=await value(operator,"SELECT encode(sha256(convert_to(unlock_job::text,'UTF8')),'hex') AS value FROM line_audit_logs WHERE unlock_event_id='order-first'");
+  const resolve=f=>value(operator,'SELECT pg_temp.ikey_reconcile_line_review($1,$2,$3,$4) AS value',['order-first',f,'CASE-001','confirmed_applied']);
+  await assert.rejects(resolve('0'.repeat(64)),/REVIEW_MISSING_OR_CHANGED/);
+  assert.equal(await claim(randomUUID()),null);
+  assert.match(await resolve(fingerprint),/^[0-9a-f-]{36}$/i);
+  await assert.rejects(resolve(fingerprint),/REVIEW_MISSING_OR_CHANGED/);
+  assert.match(await value(operator,"SELECT details AS value FROM line_audit_logs WHERE unlock_event_id='order-first'"),/CASE-001/);
+ }finally{operator.release();}
  const secondLease=randomUUID(),second=await claim(secondLease);
  assert.equal(second.event.webhookEventId,'order-second');
  assert.equal(await finish(secondLease,second,true),true);
  console.log('PASS: same-sender order, independent senders, mutation fence and review isolation');
  console.log('PASS: migration replay, rollback, RLS, 64 receipts, 12 worker connections, 12 enqueue calls, lease/freshness checks and notification recovery');
+ if(process.env.IKEY_A5_SOAK_SECONDS)await soak(service);
+}
+async function soak(service){
+ const {setTimeout:wait}=require('node:timers/promises');
+ const {createLineUnlockJobs}=require('../lib/line-unlock-jobs');
+ const seconds=Number(process.env.IKEY_A5_SOAK_SECONDS);
+ assert(Number.isInteger(seconds)&&seconds>=30&&seconds<=300);
+ let submissions=0,failReceipt=false,firstPushLost=false,restarts=0,maxBacklog=0;
+ const prepared=new Map(),provider=new Map();
+ const store={async rpc(name,p){
+  if(name==='ikey_line_unlock_receive'){
+   if(failReceipt){failReceipt=false;throw Error('mock unavailable receipt');}
+   return service('SELECT public.ikey_line_unlock_receive($1::jsonb) AS value',[JSON.stringify(p.p_events)]);
+  }
+  assert.equal(name,'ikey_line_unlock_work');
+  return service('SELECT public.ikey_line_unlock_work($1::uuid,$2::jsonb,$3) AS value',
+   [p.p_lease,p.p_job?JSON.stringify(p.p_job):null,!!p.p_done]);
+ }};
+ const menu={
+  async prepareUnlockResult(event){
+   assert(!prepared.has(event.webhookEventId));
+   prepared.set(event.webhookEventId,event.source.userId);
+   return [{type:'text',text:event.webhookEventId}];
+  },
+  async deliverUnlockResult(_sender,messages,key){
+   if(!provider.has(key))provider.set(key,messages[0].text);
+   if(!firstPushLost){firstPushLost=true;throw Error('mock notification accepted, response lost');}
+  }
+ };
+ const jobs=createLineUnlockJobs(store,menu,{binding:{prepareDurableBinding:()=>null}});
+ let stopFirst=jobs.start(),stopSecond=jobs.start();
+ const started=Date.now();
+ try{
+  for(let t=0;t<seconds;t+=5){
+   const batch=Array.from({length:12},(_,i)=>({
+    webhookEventId:'soak-'+(++submissions),timestamp:Date.now(),type:'message',
+    source:{type:'user',userId:'U'+String(i%6).repeat(32)},message:{type:'text',text:'帳號設定'}
+   }));
+   if(t===0){failReceipt=true;await assert.rejects(jobs.receive(batch),/unavailable receipt/);}
+   await jobs.receive(batch);
+   await jobs.receive(batch);
+   maxBacklog=Math.max(maxBacklog,await value(db,"SELECT count(*)::int AS value FROM line_audit_logs WHERE unlock_event_id LIKE 'soak-%' AND unlock_ready_at IS NOT NULL"));
+   if(t===10){stopFirst();stopFirst=jobs.start();restarts++;}
+   if(t===15){
+    // Advance one persisted lease to simulate the remainder of the two-minute wait.
+    await db.query("UPDATE line_audit_logs SET unlock_ready_at=now() WHERE unlock_event_id LIKE 'soak-%' AND result='notification_pending' AND unlock_lease IS NOT NULL");
+   }
+   await wait(Math.max(0,started+(t+5)*1000-Date.now()));
+  }
+  const deadline=Date.now()+20000;
+  while(provider.size<submissions&&Date.now()<deadline)await wait(250);
+  assert.equal(prepared.size,submissions);
+  assert.equal(provider.size,submissions);
+  const backlog=await value(db,"SELECT count(*)::int AS value FROM line_audit_logs WHERE unlock_event_id LIKE 'soak-%' AND unlock_ready_at IS NOT NULL");
+  assert.equal(backlog,0);
+  console.log(JSON.stringify({seconds:Math.round((Date.now()-started)/1000),workers:2,submissions,uniquePushes:provider.size,restarts,maxBacklog,backlog}));
+ }finally{stopFirst();stopSecond();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>db.end());
