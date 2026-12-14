@@ -135,7 +135,7 @@ cancelBtn.addEventListener('click',async()=>{
  try{
  const r=await fetch('/api/serial-test/admin/commands/'+encodeURIComponent(t.command)+'/cancel',{method:'POST',credentials:'same-origin'});
  const d=await r.json();if(r.ok&&d.success)t.state='cancelled';
- else if(selectedDeviceId===t.device)el('device-detail-status').textContent='未能取消，可能已領取或逾時。';
+ else if(selectedDeviceId===t.device)el('device-detail-status').textContent=r.status===409?'未能取消：指令已領取、逾時或取消。':r.status===503?'取消服務異常（503），請稍後重試。':r.status===403?'取消權限驗證失敗（403）。':'取消失敗（HTTP '+r.status+'）。';
  }catch(e){if(selectedDeviceId===t.device)el('device-detail-status').textContent='取消請求連線異常，結果未確認。';}
  finally{t.cancelling=false;paint(t);}
 });
