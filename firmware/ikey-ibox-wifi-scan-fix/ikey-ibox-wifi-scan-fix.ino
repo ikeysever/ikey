@@ -271,7 +271,8 @@ int request(const String& path,const String& method,const String& body,String& r
 unsigned long heartbeatAt=0;
 void heartbeat(){
  heartbeatAt=millis();String response;
- int code=request("/api/device/heartbeat","POST","{}",response,true);
+ JsonDocument d;d["lock_state"]=digitalRead(26)==LOW?"locked":"unlocked";String body;serializeJson(d,body);
+ int code=request("/api/device/heartbeat","POST",body,response,true);
  if(code==200)Serial.println("[HEARTBEAT] SUCCESS");
  else {Serial.printf("[HEARTBEAT] HTTP %d\n",code);if(code==401||code==403)token="";}
 }
@@ -309,7 +310,7 @@ void poll(){
 void setup(){
  Serial.begin(115200);delay(800);
  Serial.println("iKey 3.1 iBOX fallback Wi-Fi + serial-only command receiver");
- pinMode(0,INPUT_PULLUP);
+ pinMode(0,INPUT_PULLUP);pinMode(26,INPUT_PULLUP);
  prefs.begin("ikeywifi",false);
  ssid=prefs.getString("ssid","");pass=prefs.getString("password","");
  WiFi.persistent(false);WiFi.setAutoReconnect(false);WiFi.setSleep(false);
