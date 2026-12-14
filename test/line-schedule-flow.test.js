@@ -3,6 +3,13 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {createLineScheduleFlow,PERMANENT_END}=require('../lib/line-schedule-flow');
 const lineId='U'+'a'.repeat(32);
+function enableTestDispatch(t){
+ for(const [key,value] of Object.entries({IKEY_SERIAL_TEST_ENABLED:'true',IKEY_STORAGE_BACKEND:'supabase'})){
+  const previous=process.env[key];
+  process.env[key]=value;
+  t.after(()=>{if(previous===undefined)delete process.env[key];else process.env[key]=previous;});
+ }
+}
 function fixture(){
  const project={project_id:'project-1',project_name:'保留',created_by_user_id:'u',status:'active'};
  const binding={binding_id:'b',user_id:'u',line_user_id:lineId,status:'bound',schedule_version:0,schedule_state:{},favorite_project_ids:[]};
@@ -54,16 +61,19 @@ test('project choices look distinct from navigation',async()=>{
  assert.equal(tracking.style,'link');assert.equal(tracking.height,'sm');
  assert.notEqual(project.color,tracking.color);
 });
-test('direct open validates access without consuming schedule draft',async()=>{
+test('direct open validates access without consuming schedule draft',async t=>{
  const {createLineMenuService}=require('../lib/line-menu-service');
+ enableTestDispatch(t);
  const f=fixture();f.tables.Gen3_Users=[{user_id:'u',account_status:'active'}];f.tables.LINE_Audit_Logs=[];
  f.tables.Devices=[{device_id:'ABCDEFGH',status:'pre_registered'}];
+ f.tables.Device_Test_Commands=[];
  await f.send('text','排程申請');await f.send('project','project-1');await f.send('device','ABCDEFGH');
  const draft=structuredClone(f.binding.schedule_state),deliveries=[];
  const menu=createLineMenuService(f.store,{LINE_MESSAGING_CHANNEL_SECRET:'test',LINE_MESSAGING_ACCESS_TOKEN:'test'},async(url,options)=>{deliveries.push(JSON.parse(options.body));return {ok:true}});
  async function send(value){deliveries.length=0;await menu.handle({source:{type:'user',userId:lineId},replyToken:'test',type:'message',message:{type:'text',text:value}});return JSON.stringify(deliveries.at(-1).messages);}
- assert.match(await send('打開 abcdefgh'),/開鎖資格確認完成/);assert.deepEqual(f.binding.schedule_state,draft);
- assert.match(await send('打開 ＡＢＣＤＥＦＧＨ'),/開鎖資格確認完成/);
+ assert.match(await send('打開 abcdefgh'),/已排入佇列.*序列埠測試.*不會實際開鎖/);assert.deepEqual(f.binding.schedule_state,draft);
+ assert.deepEqual(f.tables.Device_Test_Commands.map(({project_id,device_id,actor_user_id,status})=>({project_id,device_id,actor_user_id,status})),[{project_id:'project-1',device_id:'ABCDEFGH',actor_user_id:'u',status:'pending'}]);
+ assert.match(await send('打開 ＡＢＣＤＥＦＧＨ'),/已排入佇列.*序列埠測試.*不會實際開鎖/);
  assert.match(await send('打開 BAD'),/格式不正確/);
  f.tables.Projects[0].status='deleted';assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.Projects[0].status='active';f.tables.Devices[0].status='deleted';assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
@@ -71,18 +81,21 @@ test('direct open validates access without consuming schedule draft',async()=>{
  f.tables.Project_Access.push({project_id:'project-1',user_id:'u',entry_type:'member',status:'approved',role:'member'});
  assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.Project_Access_Requests.push({project_id:'project-1',requester_user_id:'u',device_id:'ABCDEFGH',status:'approved',start_at:new Date(Date.now()-10000).toISOString(),end_at:PERMANENT_END});
- assert.match(await send('打開 ABCDEFGH'),/開鎖資格確認完成/);
+ assert.match(await send('打開 ABCDEFGH'),/已排入佇列.*序列埠測試.*不會實際開鎖/);
  f.tables.Project_Access_Requests[0].end_at=new Date(Date.now()-1000).toISOString();
  assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.LINE_Bindings=[];assert.match(await send('打開 ABCDEFGH'),/先完成 LINE 帳號綁定/);
+ assert.equal(f.tables.Device_Test_Commands.length,3);
 });
 
-test('LINE unlock submit rechecks the selected target and rejects stale menus',async()=>{
+test('LINE unlock submit rechecks the selected target and rejects stale menus',async t=>{
  const {createLineMenuService}=require('../lib/line-menu-service');
+ enableTestDispatch(t);
  const f=fixture();
  f.tables.Gen3_Users=[{user_id:'u',account_status:'active'}];
  f.tables.LINE_Audit_Logs=[];
  f.tables.Devices=[{device_id:'ABCDEFGH',status:'pre_registered'}];
+ f.tables.Device_Test_Commands=[];
  const deliveries=[];
  const menu=createLineMenuService(f.store,{LINE_MESSAGING_CHANNEL_SECRET:'test',LINE_MESSAGING_ACCESS_TOKEN:'test'},async(url,options)=>{
   deliveries.push(JSON.parse(options.body));return {ok:true};
@@ -95,8 +108,12 @@ test('LINE unlock submit rechecks the selected target and rejects stale menus',a
  const click=data=>send({type:'postback',postback:{data}});
  const chosen=await click(open.contents.footer.contents[0].action.data);
  const submit=chosen.contents.footer.contents.at(-1).action.data;
- assert.match((await click(submit)).text,/ABCDEFGH.*開鎖資格確認完成/);
+ assert.match((await click(submit)).text,/ABCDEFGH.*已排入佇列.*序列埠測試.*不會實際開鎖/);
+ assert.equal(f.tables.Device_Test_Commands.length,1);
+ assert.equal(f.tables.Device_Test_Commands[0].device_id,'ABCDEFGH');
+ assert.equal(f.tables.Device_Test_Commands[0].status,'pending');
  f.tables.Project_Devices[0].device_id='BCDEFGHJ';
  f.tables.Devices[0].device_id='BCDEFGHJ';
  assert.match((await click(submit)).text,/選單已更新/);
+ assert.equal(f.tables.Device_Test_Commands.length,1);
 });
