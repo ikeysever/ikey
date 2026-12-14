@@ -2,6 +2,7 @@
 const express = require('express');
 const path = require('node:path');
 const app = express();
+const adminMonitor=require('./lib/admin-monitor')(app);
 const {requestProjectUnlock} = require('./lib/project-unlock-action');
 const {physicalUnlockUnavailable} = require('./lib/physical-unlock');
 app.disable('x-powered-by');
@@ -138,7 +139,9 @@ app.get(['/api/auth/status', '/api/ready'], async (req, res) => {
     return unavailable({ ready: false, enabled: false, registration: false, reason: 'STORAGE_UNAVAILABLE' });
   }
 });
-app.use('/api/auth', createRouter(authStore));
+const authRouter=createRouter(authStore);
+app.use('/api/auth', authRouter);
+for(const layer of authRouter.stack||[]){if(layer.route)for(const method of Object.keys(layer.route.methods))adminMonitor.register(method,'/api/auth'+layer.route.path);}
 // Device identity API only; physical commands remain disabled.
 const requireDevice=require('./device-auth')(app,authStore);
 // Signed UTC fallback: disabled until a P-256 signing key is provisioned.
@@ -162,6 +165,7 @@ function sameProjectOrigin(req){
  try{const u=new URL(origin);const proto=req.secure||req.get('x-forwarded-proto')==='https'?'https:':'http:';return u.protocol===proto&&u.host===req.get('host');}catch{return false;}
 }
 // Project invitations and membership operations use the authenticated project session.
+adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
