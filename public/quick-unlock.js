@@ -127,7 +127,7 @@
   try{
    const r=await fetch('/api/serial-test/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:d.project_id,device_id:d.device_id})});
    const data=await r.json();
-   if(!r.ok||!data.success)throw Error(data.code||'建立失敗');
+   if(!r.ok||!data.success)throw Error(data.message||data.code||'建立失敗');
    const id=data.command_id;let previous=data.status;if(id)playSound(previous);
    setStatus('已建立測試指令，等待 ESP32 印字回報…');
    for(let i=0;i<16;i++){
@@ -142,7 +142,7 @@
     if(state.status==='expired'){setStatus('測試指令逾時，ESP32 未完成回報');return;}
    }
    playSound('network');setStatus('等待回報逾時，請查看 ESP32 序列監控視窗');
-  }catch(e){playSound('failed');setStatus('測試失敗：'+e.message);}
+  }catch(e){playSound('failed');setStatus(e.message==='斷線中，請稍後再試。'?e.message:'測試失敗：'+e.message);}
   finally{serialTestPending=false;update();}
  });
  const renameProject=$('quick-rename-project'),renameDevice=$('quick-rename-device'),renameName=$('quick-rename-name'),renameStatus=$('quick-rename-status');
@@ -214,7 +214,7 @@
   if(verifiedSlot?.admin_authorized!==true||verifiedSlot.slot_code!==slotCode()||slotBusy)return;
   slotBusy=true;slotOpen.disabled=true;slotMessage('正在由伺服器重新確認管理員權限與指令狀態…');
   try{const result=await slotPost('/api/admin/slots/unlock',slotCode());slotMessage(result.execution_verified===true?'裝置已確認執行':'請求已受理，尚未收到裝置執行回報')}
-  catch(e){slotMessage('未開鎖：'+e.message)}
+  catch(e){slotMessage(e.message==='斷線中，請稍後再試。'?e.message:'未開鎖：'+e.message)}
   finally{slotBusy=false;slotOpen.disabled=verifiedSlot?.admin_authorized!==true}
  });
  $('quick-slot-scan').addEventListener('click',async()=>{
