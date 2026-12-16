@@ -63,7 +63,7 @@ async function load(force=false){if(loadingPromise)return loadingPromise;if(load
 <script>let hwDevice='',hwVersion=0;
 function paintHardware(x){const c=x.hardware_config;if(!c)return;el('hw-version').textContent='設定版本 '+c.version+'／裝置已套用 '+(x.applied_config_version??'尚未回報');if(hwDevice===x.device_id&&hwVersion===c.version)return;hwDevice=x.device_id;hwVersion=c.version;el('hw-level').value=c.feedback_active_level;el('hw-mode').value=c.feedback_mode;el('hw-pulse').value=c.relay_pulse_ms;el('hw-timeout').value=c.feedback_timeout_ms;el('hw-debounce').value=c.feedback_debounce_ms;}
 document.addEventListener('click',async e=>{if(e.target.id!=='hw-save')return;const id=hwDevice;if(!id||id!==selectedDeviceId)return;const b=e.target;b.disabled=true;try{const r=await fetch('/api/admin/devices/'+encodeURIComponent(id)+'/hardware-config',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({feedback_active_level:el('hw-level').value,feedback_mode:el('hw-mode').value,relay_pulse_ms:Number(el('hw-pulse').value),feedback_timeout_ms:Number(el('hw-timeout').value),feedback_debounce_ms:Number(el('hw-debounce').value)})});const d=await r.json();el('hw-result').textContent=r.ok&&d.success?'已儲存，等待裝置套用':'儲存失敗';}catch(e){el('hw-result').textContent='連線失敗';}finally{b.disabled=false;}});
-function paintLock(x){const a=!x?['尚未收到回授','#94a3b8']:!x.online?['裝置離線','#f87171']:x.lock_state==='locked'?['已上鎖','#22c55e']:x.lock_state==='unlocked'?['已解鎖','#60a5fa']:['尚未收到回授','#94a3b8'];el('live-lock').textContent=a[0];el('live-lock').style.color=a[1];el('live-lock-detail').textContent=a[0];}
+function paintLock(x){const a=!x?['尚未收到回授','#94a3b8']:!x.online?['斷線中，請稍後再試','#f87171']:x.lock_state==='locked'?['已上鎖','#22c55e']:x.lock_state==='unlocked'?['已解鎖','#60a5fa']:['尚未收到回授','#94a3b8'];el('live-lock').textContent=a[0];el('live-lock').style.color=a[1];el('live-lock-detail').textContent=a[0];}
 
 (()=>{
 const el=id=>document.getElementById(id),results=el('device-results'),search=el('device-search');let view='list',found=null,devices=[],requested=0,listError='',limited=false,selectedDeviceId=null,loading=true;
@@ -148,7 +148,7 @@ function paint(t){
  el('test-send').textContent=t.command?'已發送':t.state==='failed'?'發送失敗':t.state==='network'?'發送結果未確認':'發送中';
  el('test-claim').textContent=t.claimed?'已領取':t.state==='pending'?'等待領取':'—';
  el('test-report').textContent=t.state==='completed'?'SERIAL_PRINTED':'—';
- el('test-result').textContent=({sending:'正在發送',pending:'指令已排入佇列，等待裝置領取',claimed:'等待執行回報',completed:'序列埠測試成功，未執行實體開鎖',expired:'回報逾時',cancelled:'已取消發送',failed:'指令發送失敗',network:'連線異常／結果未確認'})[t.state];
+ el('test-result').textContent=({sending:'正在發送',pending:'指令已排入佇列，等待裝置領取',claimed:'等待執行回報',completed:'序列埠測試成功，未執行實體開鎖',expired:'回報逾時',cancelled:'已取消發送',failed:t.failureMessage||'指令發送失敗',network:'連線異常／結果未確認'})[t.state];
  el('test-result').style.color=({sending:'#67d8ed',pending:'#facc15',claimed:'#67d8ed',completed:'#4ade80',expired:'#f87171',cancelled:'#94a3b8',failed:'#f87171',network:'#fb923c'})[t.state]||'#94a3b8';
  deviceLoading(el('test-result'),!terminal(t));deviceLoading(testBtn,!terminal(t));deviceLoading(cancelBtn,t.cancelling);cancelBtn.textContent=t.cancelling?'正在取消…':'取消指令發送';
  cancelBtn.disabled=t.state!=='pending'||t.cancelling;
@@ -159,7 +159,7 @@ testBtn.addEventListener('click',async()=>{
  testBtn.disabled=true;el('device-detail-status').textContent='序列埠測試，不會驅動馬達。';paint(t);
  try{
  const r=await fetch('/api/serial-test/admin/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:t.device})});
- const d=await r.json();if(!r.ok||!d.success){t.state='failed';return;}
+ const d=await r.json();if(!r.ok||!d.success){t.state='failed';t.failureMessage=d.code==='DEVICE_OFFLINE'?'斷線中，請稍後再試。':null;return;}
  t.command=d.command_id;t.state=d.status;paint(t);
  for(let i=0;i<24&&!terminal(t);i++){
  await new Promise(resolve=>setTimeout(resolve,2500));if(terminal(t))break;
