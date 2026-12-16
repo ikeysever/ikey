@@ -19,6 +19,7 @@ test('project and super-admin commands share storage and status, with distinct a
       const records = {
         Projects: {created_by_user_id: 'owner'},
         Devices: {status: 'pre_registered'},
+        Device_Heartbeats: {last_seen_at:new Date().toISOString()},
         Project_Devices: {project_id: 'project'},
         Device_Test_Commands: commands.get(where.command_id)
       };
