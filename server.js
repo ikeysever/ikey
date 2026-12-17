@@ -7,8 +7,8 @@ const {requestProjectUnlock} = require('./lib/project-unlock-action');
 const {physicalUnlockUnavailable} = require('./lib/physical-unlock');
 app.disable('x-powered-by');
 // LINE webhook requires raw request bytes for HMAC verification.
-let lineService, lineMenuService;
-require('./lib/line-ingress').mountLineIngress(app, { getService: () => lineService, getMenuService: () => lineMenuService });
+let lineService, lineMenuService, lineWpService;
+require('./lib/line-ingress').mountLineIngress(app, { getService: () => lineService, getMenuService: () => lineMenuService, getSettingsService: () => lineWpService });
 app.use(express.json({ limit: '16kb' }));
 // Server-side API request timing and per-minute counts; no credentials or payloads logged.
 const requestMinuteStats = new Map();
@@ -157,7 +157,7 @@ async function requireProjectUser(req,res,next){
     if(!raw||raw.length>256)return res.status(401).json({success:false,message:'請先登入'});
     const resolved=await authStore.resolveSession(hashToken(raw));
     if(!resolved||resolved.session.revoked_at||Date.parse(resolved.session.expires_at)<=Date.now()||!active(resolved.user))return res.status(401).json({success:false,message:'登入已失效'});
-    req.projectUser=resolved.user;req.projectSessionHash=hashToken(raw);next();
+    req.projectUser=resolved.user;req.projectSessionHash=hashToken(raw);req.projectSessionId=resolved.session.session_id;next();
   }catch{return res.status(503).json({success:false,message:'無法驗證登入狀態'});}
 }
 function sameProjectOrigin(req){
@@ -167,6 +167,7 @@ function sameProjectOrigin(req){
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
 require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
+require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
@@ -176,6 +177,7 @@ require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requ
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
 lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore);
+lineWpService=require('./lib/line-web-push-settings').createLineWpSettings(authStore);
 require('./lib/line-binding-router').mountLineBindingRoutes(app,{service:lineService,requireUser:requireProjectUser,csrfSecret:process.env.IKEY_LINE_TRUST_SECRET||process.env.IKEY_LINE_CODE_SECRET});
 require('./lib/line-notification-preferences-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 app.get('/api/projects',requireProjectUser,async(req,res)=>{
@@ -560,7 +562,7 @@ app.use('/api', (_req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUN
 // Guard management HTML on the server as well as the navigation. Static assets
 // are not authorization boundaries; every management API must verify its own actor.
 const protectedAdminPages = new Set([
-  '/super-admin.html', '/admin-egg.html', '/admin-accounts.html', '/admin-accounts-preview.html'
+  '/super-admin.html', '/admin-web-push.html', '/admin-egg.html', '/admin-accounts.html', '/admin-accounts-preview.html'
 ]);
 app.use(async (req,res,next)=>{
   if(req.method!=='GET' && req.method!=='HEAD')return next();
@@ -583,6 +585,7 @@ app.use(async (req,res,next)=>{
     return res.status(503).send('暫時無法驗證管理權限');
   }
 });
+app.get('/notifications.html',async(req,res)=>{res.set('Cache-Control','no-store');try{const raw=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ikey_gen3_session='))?.slice('ikey_gen3_session='.length);if(!raw||raw.length>256)return res.redirect(302,'/');const v=await authStore?.resolveSession(hashToken(raw));if(!v||v.session.revoked_at||Date.parse(v.session.expires_at)<=Date.now()||!active(v.user))return res.redirect(302,'/');return res.sendFile(path.join(__dirname,'public','notifications.html'));}catch{return res.status(503).send('暫時無法驗證登入');}});
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
 app.use((_err, _req, res, _next) => res.status(400).json({ ok: false, code: 'BAD_REQUEST' }));
 

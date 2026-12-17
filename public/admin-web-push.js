@@ -1,0 +1,21 @@
+'use strict';(()=>{
+ const el=id=>document.getElementById(id);let data=null,busy=false;
+ const fmt=x=>x?new Date(x).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'—';
+ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+ const btn=(label,fn,cls)=>{const b=node('button',label,cls);b.type='button';b.onclick=fn;b.disabled=busy;return b};
+ async function api(path,body){const r=await fetch('/api/web-push/admin'+path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});const j=await r.json();if(!r.ok||j.success!==true)throw Error(j.message||'讀取失敗');return j;}
+ async function run(fn){if(busy)return;busy=true;try{await fn();await load();}catch(e){el('status').textContent=e.message;}finally{busy=false;render();}}
+ function render(){if(!data)return;const s=data.settings,all=data.events.flatMap(e=>e.ikey_wp_deliveries||[]),accepted=all.filter(d=>d.state==='accepted').length;
+ el('toggle').disabled=busy;el('toggle').textContent=s.enabled?'停用生活提醒推播':'啟用生活提醒推播';el('tick').textContent='最後排程檢查：'+fmt(s.last_tick)+(s.last_tick&&Date.now()-Date.parse(s.last_tick)>180000?'（可能異常）':'');
+ el('stats').replaceChildren();for(const [label,v] of [['有效已驗證裝置',data.devices.filter(d=>d.valid&&d.verified).length],['已啟用排程',data.reminders.filter(r=>r.enabled).length],['最近服務接受率',all.length?Math.round(accepted/all.length*100)+'%':'—'],['LINE 彩蛋額度','0 則'],['等待／重試',all.filter(d=>['queued','sending'].includes(d.state)).length],['失敗／過期',all.filter(d=>['failed','expired'].includes(d.state)).length]]){const n=node('div',undefined,'wp-stat');n.append(node('small',label),node('strong',String(v)));el('stats').append(n);}
+ for(const id of ['devices','reminders','templates','events','audit'])el(id).replaceChildren();
+ for(const d of data.devices){const n=node('div',undefined,'wp-row');n.append(node('strong',d.username+' · '+d.label),node('p',(d.valid?(d.verified?'已驗證':'等待驗證'):'失效／撤銷')+' · '+fmt(d.last_seen)));if(d.valid){const a=node('div',undefined,'wp-actions');for(const [action,label] of [['test','測試通知'],['revoke','撤銷']])a.append(btn(label,()=>{if(confirm('確認向 '+d.username+' 的裝置執行 '+label+'？'))run(()=>api('/device',{device_id:d.id,action,confirm:true}));},action==='revoke'?'danger':''));n.append(a);}el('devices').append(n);}
+ for(const r of data.reminders){const n=node('div',undefined,'wp-row');n.append(node('strong',r.username+' · '+(r.kind==='wake'?'起床':'睡覺')+' '+r.local_time),node('p',(r.enabled?'啟用':'暫停／完成')+' · '+fmt(r.due_at)+' · 第 '+r.attempt+' 次'),btn(r.enabled?'暫停':'恢復',()=>{if(confirm('確認變更此排程？'))run(()=>api('/reminder',{user_id:r.user_id,kind:r.kind,version:r.version,action:r.enabled?'pause':'resume',confirm:true}));}));el('reminders').append(n);}
+ for(const t of data.templates){const n=node('div',undefined,'wp-row'),l=node('label',t.kind==='wake'?'起床文字':'睡覺文字'),ta=node('textarea');ta.rows=5;ta.value=t.messages.join('\n');l.append(ta);n.append(l,btn('儲存範本',()=>{if(confirm('確認更新通知範本？'))run(()=>api('/templates',{kind:t.kind,messages:ta.value.split('\n').map(x=>x.trim()).filter(Boolean),confirm:true}));}));el('templates').append(n);}
+ for(const e of data.events){const n=node('div',undefined,'wp-row');n.append(node('strong',e.title+' · '+e.user_id),node('p',fmt(e.created_at)+' · 有效至 '+fmt(e.expires_at)));for(const d of e.ikey_wp_deliveries||[])n.append(node('small',d.state+' · '+(d.result_code||'—')+' · '+fmt(d.updated_at)),node('br'));el('events').append(n);}
+ for(const a of data.audit){const n=node('div',undefined,'wp-row');n.append(node('strong',a.action),node('p',a.actor+' · '+(a.target||'—')+' · '+fmt(a.created_at)));el('audit').append(n);}
+ for(const id of ['devices','reminders','events','audit'])if(!el(id).children.length)el(id).append(node('p','目前沒有紀錄'));
+ }
+ async function load(){try{data=await api('');el('status').textContent=data.limited?'讀取最近 200 筆（資料可能不完整）':'資料已更新';render();}catch(e){el('status').textContent=e.message;}}
+ el('refresh').onclick=load;el('toggle').onclick=()=>{if(data&&confirm('確認'+(data.settings.enabled?'停止':'啟用')+' Web Push 生活提醒？'))run(()=>api('/settings',{enabled:!data.settings.enabled,confirm:true}));};load();
+})();

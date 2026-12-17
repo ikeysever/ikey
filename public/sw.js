@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='ikey-shell-20261113-network-first-v3';
+const VERSION='ikey-shell-20261217-web-push-v1';
 const SHELL=['/home.html','/projects.html','/home.css','/home.js','/projects.js','/project-display-cache.js','/assets/brand/ikey-nextgen.svg'];
 const DYNAMIC=new Set(['/project.html','/project.js','/project-cards.css','/project-alert-settings.js','/project-sidebar.js','/project-members.js','/project-devices-pane.js','/project-access-requests.js','/project-devices.html','/project-devices.js','/project-other-settings.html','/project-other-settings.js','/project-subpages.css']);
 self.addEventListener('install',event=>{
@@ -21,3 +21,8 @@ self.addEventListener('fetch',event=>{
  if(!SHELL.includes(url.pathname))return;
  event.respondWith(fetch(request,{cache:'no-store'}).then(response=>{if(response.ok){const copy=response.clone();event.waitUntil(caches.open(VERSION).then(cache=>cache.put(url.pathname,copy)))}return response}).catch(async()=>await caches.match(url.pathname)||Response.error()));
 });
+
+// Web Push uses the existing root Service Worker. Never cache API data or notification content.
+self.addEventListener('push',event=>{event.waitUntil((async()=>{let p={};try{p=event.data?.json()||{};}catch{}const id=/^[a-f0-9-]{36}$/i.test(p.id||'')?p.id:null;const actions=[];if(p.kind==='wake'){if(['one','alarm'].includes(p.mode))actions.push({action:'confirm',title:'我起床了'});if(p.mode==='alarm'&&p.attempt<6)actions.push({action:'snooze',title:'再睡五分鐘'});}await self.registration.showNotification(String(p.title||'iKey 通知').slice(0,100),{body:String(p.body||'請開啟通知中心查看。').slice(0,250),icon:'/assets/brand/ikey-nextgen.svg',tag:String(p.tag||'ikey-wp').slice(0,80),data:{id},actions});})());});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const id=event.notification.data?.id;const path='/notifications.html'+(id?'?event='+encodeURIComponent(id):'');if(id&&['confirm','snooze'].includes(event.action)){try{const r=await fetch('/api/web-push/action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_id:id,action:event.action})});if(r.ok)return;}catch{}}
+const all=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const c of all){if(new URL(c.url).origin===self.location.origin&&new URL(c.url).pathname==='/notifications.html'){await c.navigate(path);return c.focus();}}return self.clients.openWindow(path);})());});

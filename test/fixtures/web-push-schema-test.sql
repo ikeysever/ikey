@@ -1,0 +1,37 @@
+do $$
+declare d1 uuid; d2 uuid; e uuid; c record; r public.ikey_wp_reminders%rowtype; k text;
+begin
+ if (select count(*) from public.ikey_wp_reminders)<>2 then raise exception 'migration count';end if;
+ if (select count(*) from public.ikey_egg_reminders)<>3 then raise exception 'legacy modified';end if;
+ if has_table_privilege('anon','public.ikey_wp_devices','select') or has_function_privilege('authenticated','public.ikey_wp_claim()','execute') then raise exception 'public exposure';end if;
+ if public.ikey_wp_session('u1','bad') or public.ikey_wp_session('u2','s1') then raise exception 'session isolation';end if;
+ if public.ikey_wp_subscribe('u1','bad','https://fcm.googleapis.com/bad',repeat('a',87),repeat('b',22),'bad') is not null then raise exception 'invalid session subscribed';end if;
+ d1:=(public.ikey_wp_subscribe('u1','s1','https://fcm.googleapis.com/one',repeat('a',87),repeat('b',22),'one')->>'id')::uuid;
+ d2:=(public.ikey_wp_subscribe('u1','s2','https://fcm.googleapis.com/two',repeat('a',87),repeat('b',22),'two')->>'id')::uuid;
+ if d1 is null or d2 is null then raise exception 'subscribe';end if;
+ if public.ikey_wp_subscribe('u2','s3','https://fcm.googleapis.com/one',repeat('a',87),repeat('b',22),'two') is not null then raise exception 'cross account takeover';end if;
+ e:=public.ikey_wp_test('u1','s1',d1);
+ if e is null or public.ikey_wp_test('u1','s1',d1) is not null then raise exception 'test limit';end if;
+ select test_code into k from public.ikey_wp_events where id=e;
+ if public.ikey_wp_verify('u1','s1',d1,e,k) then raise exception 'verify before accepted';end if;
+ select * into c from public.ikey_wp_claim();
+ if c.event_id is distinct from e or not public.ikey_wp_ready(c.event_id,c.device_id,c.claim_id) then raise exception 'test claim';end if;
+ if not public.ikey_wp_finish(c.event_id,c.device_id,c.claim_id,'accepted','mock') then raise exception 'finish';end if;
+ if public.ikey_wp_verify('u2','s3',d1,e,k) or not public.ikey_wp_verify('u1','s1',d1,e,k) then raise exception 'verification';end if;
+ update public.ikey_wp_devices set verified_at=now() where id=d2;
+ update public.ikey_wp_reminders set due_at=now()-interval '1 minute' where kind='wake';
+ if public.ikey_wp_prepare()<>0 then raise exception 'disabled job';end if;
+ update public.ikey_wp_settings set enabled=true;
+ if public.ikey_wp_prepare()<>1 then raise exception 'prepare wake';end if;
+ select * into r from public.ikey_wp_reminders where user_id='u1' and kind='wake';
+ if r.attempt<>1 or (select count(*) from public.ikey_wp_deliveries d join public.ikey_wp_events e on e.id=d.event_id where e.kind='wake')<>2 then raise exception 'fanout';end if;
+ if public.ikey_wp_prepare()<>0 then raise exception 'duplicate prepare';end if;
+ if public.ikey_wp_control('u1','wake',r.version,'confirm',r.run_id,0,'') then raise exception 'stale confirm';end if;
+ if not public.ikey_wp_control('u1','wake',r.version,'confirm',r.run_id,1,'') then raise exception 'confirm';end if;
+ if (select count(*) from public.ikey_wp_claim())<>0 then raise exception 'cancelled deliveries claimed';end if;
+ update public.auth_sessions set revoked_at=now()::text where session_id='s1';
+ if public.ikey_wp_session('u1','s1') or public.ikey_wp_test('u1','s1',d1) is not null then raise exception 'logout';end if;
+ update public.ikey_wp_events set created_at=now()-interval '8 days' where id=e;
+ perform public.ikey_wp_cleanup();
+ if exists(select 1 from public.ikey_wp_events where id=e) then raise exception 'retention';end if;
+end $$;
