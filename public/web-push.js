@@ -8,7 +8,7 @@
  const sets={daily:[0,1,2,3,4,5,6],weekday:[1,2,3,4,5],weekend:[0,6],once:[]};
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
  const button=(label,fn,cls)=>{const b=node('button',label,cls);b.type='button';b.onclick=fn;return b};
- const message=t=>status.textContent=t;
+ const message=t=>{status.textContent=t;status.classList.toggle('wp-success',t.startsWith('通知已啟用')||t.startsWith('已確認本裝置'));};
  async function api(path,body){const r=await fetch('/api/web-push/'+path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});if(r.status===401){location.replace('/');throw Error('請先登入');}const j=await r.json();if(!r.ok||j.success!==true)throw Error(j.message||'通知服務暫時無法使用');return j;}
  const supported=()=>('serviceWorker'in navigator)&&('PushManager'in window)&&('Notification'in window)&&window.isSecureContext;
  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
@@ -22,7 +22,11 @@
   el('device-status').classList.toggle('wp-success',Boolean(active?.valid&&active.verified&&supported()&&Notification.permission==='granted'));
   el('enable').disabled=busy||!data||!supported()||ios&&!standalone||Notification.permission==='denied';
   el('test').disabled=busy||!current||!active?.valid;
-  el('verify-form').hidden=!current||!testId;
+  el('verify-form').hidden=!current||!testId||!!active?.verified;
+  el('enable').textContent=active?.verified&&active?.valid?'通知已啟用':'啟用通知';
+  el('enable').classList.toggle('wp-bound',!!active?.verified&&!!active?.valid);
+  if(active?.verified&&active?.valid)el('enable').disabled=true;
+  el('test').textContent=active?.verified?'發送測試通知':'重新發送驗證通知';
   const wrap=el('devices');wrap.replaceChildren();
   for(const d of data?.devices||[]){const row=node('div',undefined,'wp-row');row.append(node('strong',d.label+(d.id===current?.id?'（本裝置）':'')),node('p',(d.valid?(d.verified?'已驗證':'等待驗證'):'已失效／撤銷')+' · 最後活動 '+fmt(d.last_seen)));if(d.valid)row.append(button('移除裝置',()=>run(async()=>{if(!confirm('確定移除這台推播裝置？'))return;await api('revoke',{device_id:d.id});if(current?.id===d.id){await (await registration?.pushManager.getSubscription())?.unsubscribe();current=null;testId=null;}await load(false);}), 'danger'));wrap.append(row);}
   if(!data?.devices?.length)wrap.append(node('p','尚未建立推播裝置'));
@@ -36,7 +40,7 @@
  const actions=node('div',undefined,'wp-actions');
  if(e.kind==='unlock'&&e.project_id){const a=node('a','開鎖控制中心 →');a.href='/project-unlock.html?id='+encodeURIComponent(e.project_id);actions.append(a);}
  if(!e.read_at)actions.append(button('標為已讀',()=>run(async()=>{await api('read',{id:e.id});await load(false);})));
- if(e.kind==='test'&&e.test_device===current?.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now())actions.append(button('輸入驗證碼',()=>{testId=e.id;renderDevice();el('verify-code').focus();}));
+ if(e.kind==='test'&&e.verification_required&&e.test_device===current?.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now())actions.append(button('輸入驗證碼',()=>{testId=e.id;renderDevice();el('verify-code').focus();}));
  const r=reminders.find(x=>x.kind==='wake'&&x.run_id===e.run_id&&x.attempt===e.attempt);
  if(e.kind==='wake'&&!e.resolved_at&&r&&Date.parse(e.expires_at)>Date.now()){
   if(r.mode==='one'||r.mode==='alarm')actions.append(button('我起床了',()=>action(e,'confirm'),'primary'));
@@ -55,12 +59,13 @@
   if(sub){current=data.devices.find(d=>d.current&&d.valid)||null;}else{current=null;testId=null;}
  }
  if(current&&!data.devices.some(d=>d.id===current.id&&d.valid)){current=null;testId=null;}
- if(current&&!testId){const e=events.find(e=>e.kind==='test'&&e.test_device===current.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now());if(e)testId=e.id;}
+ if(current&&data.devices.some(d=>d.id===current.id&&d.verified))testId=null;
+ if(current&&!testId&&!current.verified){const e=events.find(e=>e.kind==='test'&&e.verification_required&&e.test_device===current.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now());if(e)testId=e.id;}
  renderDevice();renderReminders();renderEvents();syncForm();if(!status.textContent||status.textContent==='正在驗證登入…')message('已載入通知設定。');
  }catch(e){message(e.message);}}
  async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){message(e.message);}finally{busy=false;renderDevice();}}
  if(!life){el('enable').onclick=()=>run(async()=>{if(!supported()||ios&&!standalone)throw Error('請使用相容瀏覽器或從主畫面開啟');const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('尚未授予通知權限');const reg=await getReg();let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(data.publicKey)});await enroll(sub);await load(false);message(current?.verified?'通知已啟用':'測試通知已排入佇列，收到後請輸入驗證碼。');});
- el('test').onclick=()=>run(async()=>{const r=await api('test',{device_id:current.id});testId=r.test_id;renderDevice();message('測試已排入佇列，請等待手機通知。');});
+ el('test').onclick=()=>run(async()=>{const r=await api('test',{device_id:current.id});testId=r.verification_required?r.test_id:null;renderDevice();message(r.verification_required?'驗證通知已排入佇列。':'測試通知已排入佇列，無須再次驗證。');});
  el('verify-form').onsubmit=e=>{e.preventDefault();run(async()=>{await api('verify',{device_id:current.id,event_id:testId,code:el('verify-code').value.trim()});testId=null;el('verify-code').value='';await load(false);message('已確認本裝置實際收到測試通知。');status.classList.add('wp-success');});};
  }
  if(life){el('kind').onchange=syncForm;el('repeat').onchange=syncRepeat;
