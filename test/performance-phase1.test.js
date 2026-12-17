@@ -60,3 +60,43 @@ test('LINE dispatch caps concurrency at four, deduplicates recipients, and respe
  assert.equal(result.results[6].status,'not_bound');
  assert.equal(result.results[7].status,'preference_disabled');
 });
+
+test('confirmed-report wake prepares the existing Web Push outbox once per in-flight kick',async()=>{
+ const {createWpRuntime}=require('../lib/web-push-router');
+ const calls=[];let release;
+ const db={async rpc(name){
+  calls.push(name);
+  if(name==='prepare_unlock'){await new Promise(r=>{release=r});return 1;}
+  if(name==='config')return {publicKey:'pub',privateKey:'priv',cronSecret:'secret'};
+  if(name==='claim')return [];
+  throw Error('unexpected RPC');
+ }};
+ const runtime=createWpRuntime({db,transport:{generateVAPIDKeys:()=>({publicKey:'pub',privateKey:'priv'})}});
+ const a=runtime.kickUnlock(),b=runtime.kickUnlock();
+ assert.equal(a,b);assert.deepEqual(calls,['prepare_unlock']);
+ release();assert.equal(await a,0);assert.deepEqual(calls,['prepare_unlock','config','claim']);
+});
+
+test('authorized command still records only a pending serial test; denied requests cannot enqueue',async()=>{
+ const old={IKEY_SERIAL_TEST_ENABLED:process.env.IKEY_SERIAL_TEST_ENABLED,IKEY_STORAGE_BACKEND:process.env.IKEY_STORAGE_BACKEND,IKEY_PHYSICAL_UNLOCK_ENABLED:process.env.IKEY_PHYSICAL_UNLOCK_ENABLED};
+ process.env.IKEY_SERIAL_TEST_ENABLED='true';process.env.IKEY_STORAGE_BACKEND='supabase';process.env.IKEY_PHYSICAL_UNLOCK_ENABLED='false';
+ const inserted=[];
+ const store={async dbCall(action,p){
+  if(action==='db.insert'){inserted.push(p.data);return {inserted:true,record:p.data};}
+  if(p.table==='Projects')return {rows:[{status:'active',created_by_user_id:'owner'}]};
+  if(p.table==='Project_Access')return {rows:p.where.user_id==='member'?[{role:'member'}]:[]};
+  if(p.table==='Project_Devices')return {rows:[{status:'active'}]};
+  if(p.table==='Devices')return {rows:[{status:'pre_registered'}]};
+  if(p.table==='Project_Access_Requests')return {rows:[]};
+  if(p.table==='Device_Heartbeats')return {rows:[{last_seen_at:new Date().toISOString()}]};
+  throw Error('unexpected table '+p.table);
+ }};
+ try{
+  const denied=await requestProjectUnlock(store,'member','p','ABCDEFGH','WEB',{username:'member'});
+  assert.equal(denied.body.code,'NO_ACTIVE_APPROVED_SCHEDULE');assert.equal(inserted.length,0);
+  const allowed=await requestProjectUnlock(store,'owner','p','ABCDEFGH','WEB',{username:'owner'});
+  assert.equal(allowed.status,202);assert.equal(allowed.body.execution_verified,false);
+  assert.equal(allowed.body.unlock_signal_sent,false);assert.equal(allowed.body.physical_unlock,false);
+  assert.equal(inserted.length,1);assert.equal(inserted[0].action,'SERIAL_TEST_UNLOCK');assert.equal(inserted[0].actor_username,'owner');
+ }finally{for(const [k,v] of Object.entries(old)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});
