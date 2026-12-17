@@ -7,8 +7,8 @@ const {requestProjectUnlock} = require('./lib/project-unlock-action');
 const {physicalUnlockUnavailable} = require('./lib/physical-unlock');
 app.disable('x-powered-by');
 // LINE webhook requires raw request bytes for HMAC verification.
-let lineService, lineMenuService;
-require('./lib/line-ingress').mountLineIngress(app, { getService: () => lineService, getMenuService: () => lineMenuService });
+let lineService, lineMenuService, lineWpService;
+require('./lib/line-ingress').mountLineIngress(app, { getService: () => lineService, getMenuService: () => lineMenuService, getSettingsService: () => lineWpService });
 app.use(express.json({ limit: '16kb' }));
 // Server-side API request timing and per-minute counts; no credentials or payloads logged.
 const requestMinuteStats = new Map();
@@ -177,6 +177,7 @@ require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requ
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
 lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore);
+lineWpService=require('./lib/line-web-push-settings').createLineWpSettings(authStore);
 require('./lib/line-binding-router').mountLineBindingRoutes(app,{service:lineService,requireUser:requireProjectUser,csrfSecret:process.env.IKEY_LINE_TRUST_SECRET||process.env.IKEY_LINE_CODE_SECRET});
 require('./lib/line-notification-preferences-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 app.get('/api/projects',requireProjectUser,async(req,res)=>{

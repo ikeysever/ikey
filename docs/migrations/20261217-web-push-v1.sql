@@ -68,6 +68,10 @@ create function public.ikey_wp_session(p_user text,p_session text) returns boole
  and public.ikey_wp_time(s.expires_at)>now()
  and (u.account_status='active' or (u.account_status='temporarily_locked' and public.ikey_wp_time(u.locked_until)<=now())))
 $$;
+create function public.ikey_wp_device_list(p_user text,p_limit integer) returns table(id uuid,user_id text,session_id text,label text,created_at timestamptz,last_seen timestamptz,verified_at timestamptz,revoked_at timestamptz,valid boolean,username text)
+ language sql stable set search_path=pg_catalog,public as $
+ select d.id,d.user_id,d.session_id,d.label,d.created_at,d.last_seen,d.verified_at,d.revoked_at,d.revoked_at is null and public.ikey_wp_session(d.user_id,d.session_id),u.username from public.ikey_wp_devices d left join public.gen3_users u on u.user_id=d.user_id where p_user is null or d.user_id=p_user order by d.last_seen desc limit least(greatest(p_limit,1),200)
+$;
 create function public.ikey_wp_next(p_time text,p_days smallint[],p_after timestamptz) returns timestamptz
  language sql stable set search_path=pg_catalog as $$
  select min((d::date+p_time::time) at time zone 'Asia/Taipei')
