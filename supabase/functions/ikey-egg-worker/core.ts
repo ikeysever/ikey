@@ -55,7 +55,7 @@ function card(title,body,buttons=[]){
  styles:{header:{backgroundColor:'#142338'},body:{backgroundColor:'#0B1220'},footer:{backgroundColor:'#0B1220'}},
  header:{type:'box',layout:'horizontal',paddingAll:'18px',alignItems:'center',contents:[{type:'text',text:'iKey',size:'xl',weight:'bold',color:'#63D8E8',flex:1},{type:'text',text:'EASTER EGG',size:'xxs',color:'#B4C6D8',align:'end',flex:1}]},
  body:{type:'box',layout:'vertical',paddingAll:'20px',spacing:'lg',contents:[
- {type:'box',layout:'vertical',height:'3px',width:'46px',backgroundColor:accent,cornerRadius:'2px',contents:[]},
+ {type:'box',layout:'vertical',height:'3px',width:'46px',backgroundColor:accent,cornerRadius:'2px',contents:[{type:'filler'}]},
  {type:'text',text:title,size:'xl',weight:'bold',color:'#F8FAFC',wrap:true},
  {type:'text',text:body,size:'sm',color:'#C3CFDD',wrap:true}
  ]},...(themed.length?{footer:{type:'box',layout:'vertical',paddingAll:'16px',paddingTop:'4px',spacing:'sm',contents:themed}}:{})}};

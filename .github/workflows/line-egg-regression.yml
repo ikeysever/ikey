@@ -33,6 +33,9 @@ jobs:
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-test-setup.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/migrations/20261217-line-egg.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-scheduler.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-admin-setup.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/migrations/20261217-line-egg-admin.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-admin.sql
   baseline:
     runs-on: ubuntu-latest
     steps:
