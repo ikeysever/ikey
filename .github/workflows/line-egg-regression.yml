@@ -1,0 +1,63 @@
+name: LINE egg regression
+on:
+  pull_request:
+  push:
+    branches: ['feat/line-easter-egg-v1']
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: testonly
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund
+      - run: node --test test/line-egg.test.js test/line-ingress.test.js
+      - run: node --check lib/line-egg-service.js && node --check lib/line-egg-db.js && node --check lib/line-ingress.js
+      - name: Isolated PostgreSQL scheduler tests
+        env:
+          PGPASSWORD: testonly
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-test-setup.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/migrations/20261217-line-egg.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-scheduler.sql
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 458f2ba2511c31b4e369019131644269178bee95
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Compare existing test failures against unchanged main
+        shell: bash
+        run: |
+          for dir in baseline candidate; do
+            (cd "$dir" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund)
+            (cd "$dir" && node --test > "$RUNNER_TEMP/$dir.tap" 2>&1) || true
+            echo "=== $dir ==="
+            grep -E '^not ok |^# (tests|pass|fail) ' "$RUNNER_TEMP/$dir.tap" || true
+            grep -q '^# tests [1-9]' "$RUNNER_TEMP/$dir.tap"
+            grep '^not ok ' "$RUNNER_TEMP/$dir.tap" | sed -E 's/^not ok [0-9]+ - //' | sort > "$RUNNER_TEMP/$dir.failures" || true
+          done
+          echo '=== New failures ==='
+          comm -13 "$RUNNER_TEMP/baseline.failures" "$RUNNER_TEMP/candidate.failures" > "$RUNNER_TEMP/new.failures"
+          cat "$RUNNER_TEMP/new.failures"
+          test ! -s "$RUNNER_TEMP/new.failures"
