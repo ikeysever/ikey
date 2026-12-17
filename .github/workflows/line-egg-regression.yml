@@ -2,7 +2,7 @@ name: LINE egg regression
 on:
   pull_request:
   push:
-    branches: ['feat/line-easter-egg-v1','feat/line-easter-egg-admin-v1-1','feat/line-egg-recovery-v1-2']
+    branches: ['feat/line-easter-egg-v1','feat/line-easter-egg-admin-v1-1','feat/line-egg-recovery-v1-2','feat/line-egg-friendly-replies']
 jobs:
   isolated:
     runs-on: ubuntu-latest
@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund
-      - run: node --test test/line-egg.test.js test/line-ingress.test.js test/line-egg-admin.test.js
+      - run: node --test test/line-egg.test.js test/line-ingress.test.js test/line-egg-admin.test.js test/line-friendly-reply.test.js
       - run: node --check lib/line-egg-service.js && node --check lib/line-egg-db.js && node --check lib/line-ingress.js
       - name: Isolated PostgreSQL scheduler tests
         env:
@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f43ff6238b357c8e4e6bc2832f5e23337bab0a5b
+          ref: a84400abdddd3ab4365666bb16e59ad329054e7f
           path: baseline
       - uses: actions/checkout@v4
         with:
