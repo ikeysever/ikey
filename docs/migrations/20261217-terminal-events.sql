@@ -40,8 +40,7 @@ $$;
 revoke all on function public.ikey_terminal_search(timestamptz,timestamptz,timestamptz,text,text,text,text) from public,anon,authenticated;
 grant execute on function public.ikey_terminal_search(timestamptz,timestamptz,timestamptz,text,text,text,text) to service_role;
 create table if not exists public.ikey_terminal_incidents (
- id text primary key check (id ~ '^[a-f0-9]{32}
-),
+ id text primary key check (id ~ '^[a-f0-9]{32}$'),
  category text not null, kind text not null, route text, device_id text,
  severity text not null check (severity in ('WARN','ERROR')),
  state text not null default 'open' check (state in ('open','acknowledged','in_progress','resolved')),
@@ -85,9 +84,7 @@ declare item jsonb; n integer:=0;
 begin
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 30 then raise exception 'INVALID_BATCH'; end if;
  for item in select value from jsonb_array_elements(p_items) loop
-  if coalesce(item->>'id','') !~ '^[a-f0-9]{32}
- or coalesce(item->>'state','') not in ('open','acknowledged','in_progress','resolved') or coalesce(item->>'version','') !~ '^[0-9]{1,16}
- then raise exception 'INVALID_ITEM'; end if;
+  if coalesce(item->>'id','') !~ '^[a-f0-9]{32}$' or coalesce(item->>'state','') not in ('open','acknowledged','in_progress','resolved') or coalesce(item->>'version','') !~ '^[0-9]{1,16}$' then raise exception 'INVALID_ITEM'; end if;
   update public.ikey_terminal_incidents set state=item->>'state',version=version+1
   where id=item->>'id' and version=(item->>'version')::bigint and last_at>=now()-interval '30 days';
   if not found then raise exception 'STALE_INCIDENT' using errcode='40001'; end if;

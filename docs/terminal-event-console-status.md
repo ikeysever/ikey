@@ -11,3 +11,6 @@ An opt-in 30-day history migration and server-side batch writer are included; no
 
 ## Command and incident checkpoint
 The draft includes allowlisted GET/POST/PUT/PATCH/DELETE, simple aliases, SQL-shaped bounded reads and transactional incident state updates, preview/stale-state checks, same-session one-use plans, password reauthentication for high-risk mutations, scoped five-minute maintenance grants, formal audit, pause/cancel/stop/continue and uncertainty handling. No arbitrary SQL/HTTP or physical unlock commands, no password resets through terminal. Incident aggregation and lifecycle updates are included. Remaining: broader API coverage, actual loopback integration tests and load tests, SQL query capacity, exact other management deep links, incident recovery and optional push, full browser acceptance, four baseline regression failures. Never deploy the draft as a fully accepted release.
+
+## Review correction
+Fixed the migration dollar-quote/regex serialization defect found by the first incident SQL CI run, tightened mutation result confirmation and transaction rejection reporting, maintenance grant expiration, explicit history pages and post-interruption status checks; added actual local HTTP transport and high-risk authorization tests. Production remains unchanged.
