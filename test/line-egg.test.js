@@ -12,7 +12,7 @@ test('unbound user can configure once wake from direct natural-language time',as
  const svc=createLineEggService({IKEY_EGG_ENABLED:'true',LINE_MESSAGING_ACCESS_TOKEN:'test'},async(u,o)=>{replies.push(JSON.parse(o.body).messages);return {ok:true}},db);
  const event={replyToken:'token',source:{type:'user',userId:'U'+'a'.repeat(32)}};
  const send=text=>svc.handle({...event,type:'message',message:{type:'text',text}});
- const tap=async(label)=>{const msg=replies.at(-1)[0];const buttons=[...(msg.contents.footer?.contents||[]),...msg.contents.body.contents.flatMap(x=>x.contents||[])];const a=buttons.find(x=>x.action&&(x.action.label===label||x.action.label.endsWith('  '+label))).action;return svc.handle({...event,type:'postback',postback:{data:a.data}});};
+ const tap=async(label)=>{const msg=replies.at(-1)[0];const flatten=x=>[x,...(Array.isArray(x.contents)?x.contents.flatMap(flatten):[])];const buttons=[...(msg.contents.footer?.contents||[]),...flatten(msg.contents.body)];const a=buttons.find(x=>x.action&&(x.action.label===label||x.action.label.endsWith('  '+label))).action;return svc.handle({...event,type:'postback',postback:{data:a.data}});};
  await send('彩蛋');await tap('叫我起床');await tap('單次');await send('明天早上七點半');await tap('數學驗證');await tap('確認儲存');
  assert.equal(saved.length,1);assert.equal(saved[0][1].p_kind,'wake');assert.equal(saved[0][1].p_time,'07:30');assert.equal(saved[0][1].p_mode,'math');assert.equal(saved[0][1].p_line,event.source.userId);
 });

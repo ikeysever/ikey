@@ -8,9 +8,9 @@ test('combined reminder card has two independent sections and controls',async()=
  const svc=createLineEggService({IKEY_EGG_ENABLED:'true',LINE_MESSAGING_ACCESS_TOKEN:'fake'},async(u,o)=>{sent.push(JSON.parse(o.body));return {ok:true}},db);
  await svc.handle(event);
  const m=sent[0].messages;assert.equal(m.length,1);
- const sections=m[0].contents.body.contents.slice(-2);
+ const group=m[0].contents.body.contents.at(-1);assert.equal(group.contents[0].text,'起床睡覺管理');assert.equal(group.contents[2].type,'separator');const sections=[group.contents[1],group.contents[3]];
  assert.equal(sections[0].contents[3].action.data,'ikey_egg:detail:wake');assert.equal(sections[1].contents[3].action.data,'ikey_egg:edit:sleep');
- assert.notEqual(sections[0].backgroundColor,sections[1].backgroundColor);
+ assert.notEqual(sections[0].contents[3].color,sections[1].contents[3].color);
 });
 test('typed cancellation in egg draft never saves or deletes a reminder',async()=>{
  const sent=[];let writes=0;
