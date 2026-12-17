@@ -1,0 +1,16 @@
+name: LINE egg regression
+on:
+  pull_request:
+  push:
+    branches: ['feat/line-easter-egg-v1']
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npm test
+      - run: node --check lib/line-egg-service.js && node --check lib/line-egg-db.js && node --check lib/line-ingress.js
