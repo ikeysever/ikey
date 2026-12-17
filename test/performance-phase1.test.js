@@ -77,7 +77,7 @@ test('confirmed-report wake prepares the existing Web Push outbox once per in-fl
  release();assert.equal(await a,0);assert.deepEqual(calls,['prepare_unlock','config','claim']);
 });
 
-test('authorized command still records only a pending serial test; denied requests cannot enqueue',async()=>{
+test('authorized command still records a pending physical unlock; denied requests cannot enqueue',async()=>{
  const old={IKEY_SERIAL_TEST_ENABLED:process.env.IKEY_SERIAL_TEST_ENABLED,IKEY_STORAGE_BACKEND:process.env.IKEY_STORAGE_BACKEND,IKEY_PHYSICAL_UNLOCK_ENABLED:process.env.IKEY_PHYSICAL_UNLOCK_ENABLED};
  process.env.IKEY_SERIAL_TEST_ENABLED='true';process.env.IKEY_STORAGE_BACKEND='supabase';process.env.IKEY_PHYSICAL_UNLOCK_ENABLED='false';
  const inserted=[];
@@ -94,9 +94,12 @@ test('authorized command still records only a pending serial test; denied reques
  try{
   const denied=await requestProjectUnlock(store,'member','p','ABCDEFGH','WEB',{username:'member'});
   assert.equal(denied.body.code,'NO_ACTIVE_APPROVED_SCHEDULE');assert.equal(inserted.length,0);
+  const disabled=await requestProjectUnlock(store,'owner','p','ABCDEFGH');
+  assert.equal(disabled.status,503);assert.equal(inserted.length,0);
+  process.env.IKEY_PHYSICAL_UNLOCK_ENABLED='true';
   const allowed=await requestProjectUnlock(store,'owner','p','ABCDEFGH','WEB',{username:'owner'});
   assert.equal(allowed.status,202);assert.equal(allowed.body.execution_verified,false);
-  assert.equal(allowed.body.unlock_signal_sent,false);assert.equal(allowed.body.physical_unlock,false);
-  assert.equal(inserted.length,1);assert.equal(inserted[0].action,'SERIAL_TEST_UNLOCK');assert.equal(inserted[0].actor_username,'owner');
+  assert.equal(allowed.body.unlock_signal_sent,false);assert.equal(allowed.body.physical_unlock,true);
+  assert.equal(inserted.length,1);assert.equal(inserted[0].action,'PHYSICAL_UNLOCK');assert.equal(inserted[0].actor_username,'owner');
  }finally{for(const [k,v] of Object.entries(old)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
 });
