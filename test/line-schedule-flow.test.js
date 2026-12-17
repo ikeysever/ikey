@@ -62,8 +62,8 @@ test('direct open validates access without consuming schedule draft',async()=>{
  const draft=structuredClone(f.binding.schedule_state),deliveries=[];
  const menu=createLineMenuService(f.store,{LINE_MESSAGING_CHANNEL_SECRET:'test',LINE_MESSAGING_ACCESS_TOKEN:'test'},async(url,options)=>{deliveries.push(JSON.parse(options.body));return {ok:true}});
  async function send(value){deliveries.length=0;await menu.handle({source:{type:'user',userId:lineId},replyToken:'test',type:'message',message:{type:'text',text:value}});return JSON.stringify(deliveries.at(-1).messages);}
- assert.match(await send('打開 abcdefgh'),/開鎖資格確認完成/);assert.deepEqual(f.binding.schedule_state,draft);
- assert.match(await send('打開 ＡＢＣＤＥＦＧＨ'),/開鎖資格確認完成/);
+ assert.match(await send('打開 abcdefgh'),/指令派送服務尚未啟用/);assert.deepEqual(f.binding.schedule_state,draft);
+ assert.match(await send('打開 ＡＢＣＤＥＦＧＨ'),/指令派送服務尚未啟用/);
  assert.match(await send('打開 BAD'),/格式不正確/);
  f.tables.Projects[0].status='deleted';assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.Projects[0].status='active';f.tables.Devices[0].status='deleted';assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
@@ -71,7 +71,7 @@ test('direct open validates access without consuming schedule draft',async()=>{
  f.tables.Project_Access.push({project_id:'project-1',user_id:'u',entry_type:'member',status:'approved',role:'member'});
  assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.Project_Access_Requests.push({project_id:'project-1',requester_user_id:'u',device_id:'ABCDEFGH',status:'approved',start_at:new Date(Date.now()-10000).toISOString(),end_at:PERMANENT_END});
- assert.match(await send('打開 ABCDEFGH'),/開鎖資格確認完成/);
+ assert.match(await send('打開 ABCDEFGH'),/指令派送服務尚未啟用/);
  f.tables.Project_Access_Requests[0].end_at=new Date(Date.now()-1000).toISOString();
  assert.match(await send('打開 ABCDEFGH'),/沒有有效開鎖權限/);
  f.tables.LINE_Bindings=[];assert.match(await send('打開 ABCDEFGH'),/先完成 LINE 帳號綁定/);
@@ -94,8 +94,8 @@ test('LINE unlock submit rechecks the selected target and rejects stale menus',a
  const open=await send({type:'message',message:{type:'text',text:'開鎖'}});
  const click=data=>send({type:'postback',postback:{data}});
  const chosen=await click(open.contents.footer.contents[0].action.data);
- const submit=chosen.contents.footer.contents.at(-1).action.data;
- assert.match((await click(submit)).text,/ABCDEFGH.*開鎖資格確認完成/);
+ const submit=chosen.contents.footer.contents.find(b=>b.action.data.startsWith('ikey_unlock_submit:')).action.data;
+ assert.match(JSON.stringify(await click(submit)),/指令派送服務尚未啟用/);
  f.tables.Project_Devices[0].device_id='BCDEFGHJ';
  f.tables.Devices[0].device_id='BCDEFGHJ';
  assert.match((await click(submit)).text,/選單已更新/);

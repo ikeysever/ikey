@@ -167,12 +167,12 @@ function sameProjectOrigin(req){
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
 require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
-require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
+const webPushRuntime=require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
 require('./lib/admin-slot-unlock-router')(app,{store:authStore,requireProjectUser,sameProjectOrigin});
-require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requireDevice,sameProjectOrigin});
+require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requireDevice,sameProjectOrigin,onCommandCompleted:()=>webPushRuntime.kickUnlock()});
 require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requireProjectUser});
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
@@ -466,7 +466,7 @@ app.post('/api/projects/:projectId/devices/:deviceId/unlock',requireProjectUser,
  if(!sameProjectOrigin(req))return res.status(403).json({success:false,code:'INVALID_ORIGIN'});
  const {projectId,deviceId}=req.params;
  if(!validProjectDeviceId(projectId)||!/^[A-HJ-NP-Z2-9]{8}$/.test(deviceId))return res.status(400).json({success:false,message:'專案或裝置編號格式錯誤'});
- const outcome=await requestProjectUnlock(authStore,req.projectUser.user_id,projectId,deviceId);
+ const outcome=await requestProjectUnlock(authStore,req.projectUser.user_id,projectId,deviceId,'WEB',{username:req.projectUser.username});
  return res.status(outcome.status).json(outcome.body);
 });
 // Reserved authenticated device command API. No physical action is possible
