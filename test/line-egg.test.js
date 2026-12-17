@@ -16,3 +16,10 @@ test('unbound user can configure once wake from direct natural-language time',as
  await send('彩蛋');await tap('叫我起床');await tap('單次');await send('明天早上七點半');await tap('數學驗證');await tap('確認儲存');
  assert.equal(saved.length,1);assert.equal(saved[0][1].p_kind,'wake');assert.equal(saved[0][1].p_time,'07:30');assert.equal(saved[0][1].p_mode,'math');assert.equal(saved[0][1].p_line,event.source.userId);
 });
+
+test('egg shortcut adds a native clickable entry without mutating existing quick replies',()=>{
+ const {withEggShortcut}=require('../lib/line-egg-core');
+ const item={type:'action',action:{type:'message',label:'原有',text:'原有'}},last={type:'text',text:'帳號設定',quickReply:{items:[item]}};
+ const output=withEggShortcut([last]);assert.equal(last.quickReply.items.length,1);assert.equal(output[0].quickReply.items[0],item);assert.equal(output[0].quickReply.items[1].action.data,'ikey_egg:home');assert.deepEqual(withEggShortcut(output),output);
+ const full={...last,quickReply:{items:Array(13).fill(item)}};assert.deepEqual(withEggShortcut([full]),[full]);
+});
