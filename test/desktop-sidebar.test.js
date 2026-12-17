@@ -21,7 +21,7 @@ test('all three pages have working toggle and fresh assets',()=>{
   assert.match(html,/home\.css\?v=[0-9]{8}-[a-z0-9-]+/);
  }
  for(const file of ['home.html','projects.html'])assert.match(read(file),/home\.js\?v=\d{8}-[a-z0-9-]+/);
- assert.match(read('project.html'),/project-sidebar\.js\?v=20261026-desktop-sidebar-hotfix/);
+ assert.match(read('project.html'),/project-sidebar\.js\?v=\d{8}-[a-z0-9-]+/);
 });
 test('both navigation controllers toggle desktop collapsed class',()=>{
  for(const file of ['home.js','project-sidebar.js']){
@@ -31,3 +31,5 @@ test('both navigation controllers toggle desktop collapsed class',()=>{
   new Function(js);
  }
 });
+
+test('operational pages load current mobile layout and viewport',()=>{for(const file of ['home','projects','project','project-unlock','super-admin','device-settings','account','account-edit','admin-accounts','admin-accounts-preview','admin-egg','admin-web-push','device-prelogin','index','line-notification-settings','notifications','life-reminders','project-create','project-devices','project-join','project-other-settings']){const html=read(file+'.html');assert.match(html,/name=["']viewport["']/i,file);assert.match(html,/mobile-layout\.css\?v=20261217-2/,file);}assert.match(read('mobile-layout.css'),/wp-table-scroll[\s\S]*overflow-x:auto/);assert.match(read('mobile-layout.css'),/\.side\.open\{transform:translateX\(0\)/);});

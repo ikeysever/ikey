@@ -63,10 +63,10 @@
  if(current&&!data.devices.some(d=>d.id===current.id&&d.valid)){current=null;testId=null;}
  if(current&&data.devices.some(d=>d.id===current.id&&d.verified))testId=null;
  if(current&&!testId&&!current.verified){const e=events.find(e=>e.kind==='test'&&e.verification_required&&e.test_device===current.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now());if(e)testId=e.id;}
- renderDevice();renderReminders();renderEvents();syncForm();if(!status.textContent||status.textContent==='正在驗證登入…')message('已載入通知設定。');
+ renderDevice();renderReminders();renderEvents();syncForm();if(reconcile||!status.textContent||status.textContent==='正在驗證登入…')message('已載入通知設定。');
  }catch(e){message(e.message);}}
  async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){message(e.message);}finally{busy=false;renderDevice();}}
- if(!life){el('enable').onclick=()=>run(async()=>{if(!supported()||ios&&!standalone)throw Error('請使用相容瀏覽器或從主畫面開啟');const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('尚未授予通知權限');const reg=await getReg();let sub=await reg.pushManager.getSubscription();if(sub&&data.devices.some(d=>d.current&&!d.valid)){await sub.unsubscribe();sub=null;}if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(data.publicKey)});await enroll(sub);await load(false);message(current?.verified?'通知已啟用':'測試通知已排入佇列，收到後請輸入驗證碼。');});
+ if(!life){el('enable').onclick=()=>run(async()=>{if(!supported()||ios&&!standalone)throw Error('請使用相容瀏覽器或從主畫面開啟');const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('尚未授予通知權限');const reg=await getReg();let sub=await reg.pushManager.getSubscription();if(sub&&!current&&data.devices.some(d=>d.current&&!d.valid)){await sub.unsubscribe();sub=null;}if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(data.publicKey)});await enroll(sub);await load(false);message(current?.verified?'通知已啟用':'測試通知已排入佇列，收到後請輸入驗證碼。');});
  el('test').onclick=()=>run(async()=>{const r=await api('test',{device_id:current.id});testId=r.verification_required?r.test_id:null;renderDevice();message(r.verification_required?'驗證通知已排入佇列。':'測試通知已排入佇列，無須再次驗證。');});
  el('verify-form').onsubmit=e=>{e.preventDefault();run(async()=>{await api('verify',{device_id:current.id,event_id:testId,code:el('verify-code').value.trim()});testId=null;el('verify-code').value='';await load(false);message('已確認本裝置實際收到測試通知。');status.classList.add('wp-success');});};
  }
