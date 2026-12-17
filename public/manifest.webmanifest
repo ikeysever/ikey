@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "iKey 智慧鑰匙倉儲管理系統",
+  "short_name": "iKey",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    {
+      "src": "/assets/brand/ikey-nextgen.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

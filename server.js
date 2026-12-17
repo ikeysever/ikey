@@ -584,7 +584,7 @@ app.use(async (req,res,next)=>{
     return res.status(503).send('暫時無法驗證管理權限');
   }
 });
-app.get('/notifications.html',requireProjectUser,(_req,res)=>res.sendFile(path.join(__dirname,'public','notifications.html')));
+app.get('/notifications.html',async(req,res)=>{res.set('Cache-Control','no-store');try{const raw=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ikey_gen3_session='))?.slice('ikey_gen3_session='.length);if(!raw||raw.length>256)return res.redirect(302,'/');const v=await authStore?.resolveSession(hashToken(raw));if(!v||v.session.revoked_at||Date.parse(v.session.expires_at)<=Date.now()||!active(v.user))return res.redirect(302,'/');return res.sendFile(path.join(__dirname,'public','notifications.html'));}catch{return res.status(503).send('暫時無法驗證登入');}});
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
 app.use((_err, _req, res, _next) => res.status(400).json({ ok: false, code: 'BAD_REQUEST' }));
 
