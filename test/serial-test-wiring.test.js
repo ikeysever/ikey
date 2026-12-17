@@ -30,7 +30,7 @@ test('Supabase adapter allowlists test table and RPC',()=>{
  assert.match(adapter,/ikey_serial_test_complete/);
 });
 test('UI waits for reported completion',()=>{
- assert.match(ui,/api\/serial-test\/commands/);
+ assert.match(ui,/api\/physical-unlock\/commands/);
  assert.match(ui,/state.status==='completed'/);
 });
 test('firmware never actuates physical lock',()=>{
@@ -38,15 +38,16 @@ test('firmware never actuates physical lock',()=>{
  assert.doesNotMatch(firmware,/digitalWrite\s*\(|analogWrite\s*\(|ledcWrite\s*\(/);
 });
 
-test('super-admin device settings uses serial-only endpoints and not disabled physical unlock route',()=>{
+test('super-admin requires explicit physical unlock and feedback',()=>{
  const page=fs.readFileSync(path.join(root,'public/super-admin.html'),'utf8');
  const start=page.indexOf("testBtn.addEventListener('click'");
  const end=page.indexOf("el('device-delete').addEventListener",start);
  const handler=page.slice(start,end);
- assert.match(handler,/api\/serial-test\/admin\/commands/);
+ assert.match(handler,/api\/physical-unlock\/admin\/commands/);
  assert.doesNotMatch(handler,/api\/devices\/.*\/commands/);
- assert.match(handler,/序列埠測試，不會驅動馬達/);
- assert.match(handler,/api\/serial-test\/admin\/commands/);
+ assert.match(handler,/確定要開啟實體鎖/);
+ assert.match(handler,/api\/physical-unlock\/admin\/commands/);
  assert.match(router,/global_role!=='super_admin'/);
- assert.match(router,/SYSTEM_SERIAL_TEST/);
+ assert.match(page,/t.result==='UNLOCK_VERIFIED'/);
+ assert.doesNotMatch(handler,/SERIAL_PRINTED/);
 });

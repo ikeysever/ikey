@@ -11,7 +11,7 @@
  el('schedule').href=project+'&pane=auth';
  const api='/api/projects/'+encodeURIComponent(id);
  async function request(url,method='GET'){
-  const response=await fetch(url,{method,credentials:'same-origin',cache:'no-store'});
+  const response=await fetch(url,{method,headers:method==='POST'?{'X-iKey-Action':'PHYSICAL_UNLOCK'}:{},credentials:'same-origin',cache:'no-store'});
   const data=await response.json();
   if(!response.ok||!data.success)throw Error(data.message||data.code||'操作失敗');
   return data;
@@ -26,6 +26,7 @@
    button.textContent=(device.device_name||'iBOX')+' · '+device.device_id+(eligible?'｜立即開鎖':'｜尚無有效時段');
    button.disabled=!eligible;
    button.onclick=async()=>{
+    if(!window.confirm('確定要開啟實體鎖 '+device.device_id+' 嗎？'))return;
     button.disabled=true;status.textContent='正在驗證 '+device.device_id+' 的開鎖請求…';
     try{const result=await request(api+'/devices/'+encodeURIComponent(device.device_id)+'/unlock','POST');status.textContent=result.message||'尚未取得執行回報';}
     catch(error){status.textContent=device.device_id+'：'+error.message;}
