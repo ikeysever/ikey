@@ -1,0 +1,14 @@
+name: Terminal event console
+on:
+  pull_request:
+jobs:
+  terminal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund
+      - run: node --check lib/terminal-events.js && node --check public/admin-terminal.js && node --check server.js
+      - run: node --test test/terminal-events.test.js test/superadmin-rbac.test.js test/web-push.test.js test/supabase-data-adapter.test.js
