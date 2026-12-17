@@ -28,6 +28,12 @@ begin
  return true;
 end $$;
 -- Read only genuine completed command records; never trigger an unlock.
+create function public.ikey_wp_device_health(p_user text) returns table(id uuid,state text,result_code text)
+ language sql stable set search_path=pg_catalog,public as $$
+ select d.id,q.state,q.result_code from public.ikey_wp_devices d left join lateral (
+ select x.state,x.result_code from public.ikey_wp_deliveries x where x.device_id=d.id and x.session_id=d.session_id and x.state in ('accepted','failed') order by x.updated_at desc limit 1
+ ) q on true where d.user_id=p_user and d.revoked_at is null
+$$;
 create function public.ikey_wp_prepare_unlock() returns integer language plpgsql set search_path=pg_catalog,public as $$
 declare n integer;
 begin
@@ -85,6 +91,7 @@ begin
  update public.ikey_wp_deliveries d set state='cancelled',updated_at=now() from public.ikey_wp_events e where e.id=d.event_id and e.resolved_at is not null and d.state in ('queued','sending');
  update public.ikey_wp_deliveries set state='failed',result_code='lease_exhausted',updated_at=now() where state='sending' and lease_until<=now() and tries>=3;
  if not exists(select 1 from public.ikey_wp_settings where singleton and enabled) then return 0;end if;
+ update public.ikey_wp_deliveries d set state='cancelled',updated_at=now() from public.ikey_wp_events e where d.event_id=e.id and e.kind='unlock' and d.state in ('queued','sending') and not public.ikey_wp_unlock_allowed(e.user_id,e.project_id,e.unlock_type);
  perform public.ikey_wp_prepare_unlock();
  for r in select rem.* from public.ikey_wp_reminders rem where rem.enabled and rem.due_at<=now() and (coalesce(rem.anchor_at,rem.due_at)+case when rem.kind='wake' then interval '30 minutes' else interval '60 minutes' end<=now() or rem.attempt>=6 or exists(select 1 from public.ikey_wp_devices d where d.user_id=rem.user_id and d.revoked_at is null and d.verified_at is not null and public.ikey_wp_session(d.user_id,d.session_id))) order by rem.due_at limit 25 for update of rem skip locked loop
   ttl:=case when r.kind='wake' then interval '30 minutes' else interval '60 minutes' end;
