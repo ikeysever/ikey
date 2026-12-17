@@ -69,9 +69,9 @@ create function public.ikey_wp_session(p_user text,p_session text) returns boole
  and (u.account_status='active' or (u.account_status='temporarily_locked' and public.ikey_wp_time(u.locked_until)<=now())))
 $$;
 create function public.ikey_wp_device_list(p_user text,p_limit integer) returns table(id uuid,user_id text,session_id text,label text,created_at timestamptz,last_seen timestamptz,verified_at timestamptz,revoked_at timestamptz,valid boolean,username text)
- language sql stable set search_path=pg_catalog,public as $
+ language sql stable set search_path=pg_catalog,public as $$
  select d.id,d.user_id,d.session_id,d.label,d.created_at,d.last_seen,d.verified_at,d.revoked_at,d.revoked_at is null and public.ikey_wp_session(d.user_id,d.session_id),u.username from public.ikey_wp_devices d left join public.gen3_users u on u.user_id=d.user_id where p_user is null or d.user_id=p_user order by d.last_seen desc limit least(greatest(p_limit,1),200)
-$;
+$$;
 create function public.ikey_wp_next(p_time text,p_days smallint[],p_after timestamptz) returns timestamptz
  language sql stable set search_path=pg_catalog as $$
  select min((d::date+p_time::time) at time zone 'Asia/Taipei')
@@ -81,7 +81,7 @@ $$;
 -- Migrate only uniquely bound accounts. Do not copy legacy delivery state or modify the source.
 insert into public.ikey_wp_reminders(user_id,kind,local_time,days,mode,enabled,due_at)
 select b.user_id,r.kind,r.local_time,r.days,r.mode,
- r.enabled and (cardinality(r.days)>0 or r.due_at>now()-case when r.kind='wake' then interval '30 minutes' else interval '60 minutes' end),
+ r.enabled and (cardinality(r.days)>0 or coalesce(r.due_at>now()-case when r.kind='wake' then interval '30 minutes' else interval '60 minutes' end,false)),
  case when r.enabled and cardinality(r.days)>0 and (r.due_at is null or r.due_at<now()) then public.ikey_wp_next(r.local_time,r.days,now()) else r.due_at end
 from public.ikey_egg_reminders r join public.line_bindings b on b.line_user_id=r.line_id and b.status='bound'
 join public.gen3_users u on u.user_id=b.user_id
@@ -167,7 +167,7 @@ begin
    if r.enabled or due is null or due<=now() then return false;end if;
    update public.ikey_wp_reminders set enabled=true,due_at=due,version=gen_random_uuid(),updated_at=now() where user_id=p_user and kind=p_kind;
   end if;
- elsif p_kind='wake' and r.enabled and r.run_id is not null and p_run=r.run_id and r.anchor_at>now()-interval '30 minutes' then
+ elsif p_kind='wake' and r.enabled and r.run_id is not null and p_run=r.run_id and p_attempt=r.attempt and r.anchor_at>now()-interval '30 minutes' then
   if p_action='snooze' then
    if r.mode<>'alarm' or r.attempt>=6 or p_attempt is distinct from r.attempt or r.snoozed_attempt=r.attempt then return false;end if;
    update public.ikey_wp_reminders set due_at=greatest(due_at,now()+interval '5 minutes'),snoozed_attempt=r.attempt,updated_at=now() where user_id=p_user and kind=p_kind;

@@ -49,7 +49,7 @@
  async function getReg(){if(!supported()||ios&&!standalone)return null;if(!registration){registration=await navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});registration=await navigator.serviceWorker.ready;}return registration;}
  async function load(reconcile=true){try{const [s,r,h]=await Promise.all([api('status'),api('reminders'),api('events')]);data=s;reminders=r.reminders;events=h.events;const reg=await getReg();if(reg&&Notification.permission==='granted'){
   const sub=await reg.pushManager.getSubscription();
-  if(sub&&reconcile){try{await enroll(sub);data=await api('status');}catch(e){message(e.message);}}
+  if(sub){current=data.devices.find(d=>d.current&&d.valid)||null;}else{current=null;testId=null;}
  }
  if(current&&!data.devices.some(d=>d.id===current.id&&d.valid)){current=null;testId=null;}
  if(current&&!testId){const e=events.find(e=>e.kind==='test'&&e.test_device===current.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now());if(e)testId=e.id;}
