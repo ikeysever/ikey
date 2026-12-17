@@ -43,13 +43,16 @@ create table public.ikey_wp_settings(
  last_tick timestamptz, updated_at timestamptz not null default now()
 );
 insert into public.ikey_wp_settings(singleton) values(true);
+create table public.ikey_wp_line_drafts(user_id text primary key,draft jsonb not null,expires_at timestamptz not null);
+create table public.ikey_wp_templates(kind text primary key check(kind in ('wake','sleep')),messages text[] not null check(cardinality(messages) between 1 and 30));
+insert into public.ikey_wp_templates values('wake',array['早安！你的被窩拒絕釋放使用者。','鑰匙都比你早上班了！','iKey 偵測到疑似賴床事件。','床鋪不是鑰匙倉庫，請勿長期占用。','早餐可能要申請延期了。','你的開機程序還在載入嗎？']),('sleep',array['今天辛苦了，剩下的事情交給明天吧。','你值得好好休息。','願你今晚安心入睡。','晚安，明天見！']);
 create table public.ikey_wp_audit(
  id uuid primary key default gen_random_uuid(), actor text not null, action text not null,
  target text, created_at timestamptz not null default now()
 );
 -- All app data is accessed through iKey's authenticated backend, never by anon/authenticated direct Data API.
 do $$ declare t text; begin
- foreach t in array array['ikey_wp_devices','ikey_wp_reminders','ikey_wp_events','ikey_wp_deliveries','ikey_wp_settings','ikey_wp_audit'] loop
+ foreach t in array array['ikey_wp_devices','ikey_wp_reminders','ikey_wp_events','ikey_wp_deliveries','ikey_wp_settings','ikey_wp_audit','ikey_wp_line_drafts','ikey_wp_templates'] loop
  execute format('alter table public.%I enable row level security',t);
  execute format('revoke all on table public.%I from public,anon,authenticated',t);
  execute format('grant select,insert,update,delete on table public.%I to service_role',t);
@@ -97,7 +100,9 @@ begin
  verified_at=case when ikey_wp_devices.user_id=excluded.user_id and ikey_wp_devices.session_id=excluded.session_id
  and ikey_wp_devices.revoked_at is null and ikey_wp_devices.p256dh=excluded.p256dh and ikey_wp_devices.auth_secret=excluded.auth_secret
  then ikey_wp_devices.verified_at else null end
+ where ikey_wp_devices.user_id=excluded.user_id or ikey_wp_devices.revoked_at is not null or not public.ikey_wp_session(ikey_wp_devices.user_id,ikey_wp_devices.session_id)
  returning * into d;
+ if not found then return null;end if;
  return jsonb_build_object('id',d.id,'verified',d.verified_at is not null);
 end $$;
 create function public.ikey_wp_test(p_user text,p_session text,p_device uuid) returns uuid
@@ -174,12 +179,14 @@ begin
 end $$;
 create function public.ikey_wp_prepare() returns integer
  language plpgsql set search_path=pg_catalog,public as $$
-declare r public.ikey_wp_reminders%rowtype; eid uuid; n integer:=0; ttl interval; anchor timestamptz; seed integer; rid uuid; a integer; msg text;
+declare r public.ikey_wp_reminders%rowtype; eid uuid; n integer:=0; ttl interval; anchor timestamptz; seed integer; rid uuid; a integer; msg text; copies text[];
 begin
  update public.ikey_wp_settings set last_tick=now() where singleton;
  update public.ikey_wp_deliveries d set state='expired',updated_at=now() from public.ikey_wp_events e where e.id=d.event_id and e.expires_at<=now() and d.state in ('queued','sending');
+ update public.ikey_wp_deliveries d set state='cancelled',updated_at=now() from public.ikey_wp_events e where e.id=d.event_id and e.resolved_at is not null and d.state in ('queued','sending');
+ update public.ikey_wp_deliveries set state='failed',result_code='lease_exhausted',updated_at=now() where state='sending' and lease_until<=now() and tries>=3;
  if not exists(select 1 from public.ikey_wp_settings where singleton and enabled) then return 0;end if;
- for r in select * from public.ikey_wp_reminders where enabled and due_at<=now() order by due_at limit 25 for update skip locked loop
+ for r in select rem.* from public.ikey_wp_reminders rem where rem.enabled and rem.due_at<=now() and (coalesce(rem.anchor_at,rem.due_at)+case when rem.kind='wake' then interval '30 minutes' else interval '60 minutes' end<=now() or rem.attempt>=6 or exists(select 1 from public.ikey_wp_devices d where d.user_id=rem.user_id and d.revoked_at is null and d.verified_at is not null and public.ikey_wp_session(d.user_id,d.session_id))) order by rem.due_at limit 25 for update of rem skip locked loop
   ttl:=case when r.kind='wake' then interval '30 minutes' else interval '60 minutes' end;
   anchor:=coalesce(r.anchor_at,r.due_at);
   if anchor+ttl<=now() or r.attempt>=6 then
@@ -188,7 +195,8 @@ begin
   end if;
   if not exists(select 1 from public.ikey_wp_devices d where d.user_id=r.user_id and d.revoked_at is null and d.verified_at is not null and public.ikey_wp_session(d.user_id,d.session_id)) then continue;end if;
   rid:=coalesce(r.run_id,gen_random_uuid());seed:=case when r.run_id is null then floor(random()*100000)::integer else r.joke_seed end;a:=r.attempt+1;
-  msg:=case when r.kind='wake' then (array['早安！你的被窩拒絕釋放使用者。','鑰匙都比你早上班了！','iKey 偵測到疑似賴床事件。','床鋪不是鑰匙倉庫，請勿長期占用。','早餐可能要申請延期了。','你的開機程序還在載入嗎？'])[(seed+a-1)%6+1] else (array['今天辛苦了，剩下的事情交給明天吧。','你值得好好休息。','願你今晚安心入睡。','晚安，明天見！'])[seed%4+1] end;
+  select messages into copies from public.ikey_wp_templates where kind=r.kind;
+  msg:=copies[(seed+a-1)%cardinality(copies)+1];
   -- Retire preceding attempts so stale buttons cannot confirm a different challenge.
   update public.ikey_wp_events set resolved_at=now() where user_id=r.user_id and kind=r.kind and run_id=rid and resolved_at is null;
   insert into public.ikey_wp_events(user_id,kind,run_id,attempt,title,body,expires_at)
@@ -201,7 +209,7 @@ begin
  end loop;
  return n;
 end $$;
-create function public.ikey_wp_claim() returns table(event_id uuid,device_id uuid,claim_id uuid,endpoint text,p256dh text,auth_secret text,title text,body text,kind text,expires_at timestamptz,attempt integer,test_code text)
+create function public.ikey_wp_claim() returns table(event_id uuid,device_id uuid,claim_id uuid,endpoint text,p256dh text,auth_secret text,title text,body text,kind text,expires_at timestamptz,attempt integer,test_code text,mode text,run_id uuid)
  language plpgsql set search_path=pg_catalog,public as $$
 begin
  -- Bounded batch, no accepted-delivery retries; a lease prevents concurrent senders.
@@ -216,8 +224,8 @@ begin
  update public.ikey_wp_deliveries q set state='sending',tries=q.tries+1,lease_until=now()+interval '90 seconds',claim_id=gen_random_uuid(),updated_at=now()
  from picked p where q.event_id=p.event_id and q.device_id=p.device_id returning q.*
  )
- select q.event_id,q.device_id,q.claim_id,d.endpoint,d.p256dh,d.auth_secret,e.title,e.body,e.kind,e.expires_at,e.attempt,e.test_code
- from claimed q join public.ikey_wp_events e on e.id=q.event_id join public.ikey_wp_devices d on d.id=q.device_id;
+ select q.event_id,q.device_id,q.claim_id,d.endpoint,d.p256dh,d.auth_secret,e.title,e.body,e.kind,e.expires_at,e.attempt,e.test_code,coalesce(r.mode,'one'),e.run_id
+ from claimed q join public.ikey_wp_events e on e.id=q.event_id join public.ikey_wp_devices d on d.id=q.device_id left join public.ikey_wp_reminders r on r.user_id=e.user_id and r.kind=e.kind and r.run_id=e.run_id;
 end $$;
 create function public.ikey_wp_ready(p_event uuid,p_device uuid,p_claim uuid) returns boolean
  language sql stable set search_path=pg_catalog,public as $$
@@ -239,6 +247,7 @@ create function public.ikey_wp_cleanup() returns void language plpgsql set searc
 begin
  update public.ikey_wp_devices set revoked_at=now() where revoked_at is null and not public.ikey_wp_session(user_id,session_id);
  delete from public.ikey_wp_events where created_at<now()-interval '7 days';
+ delete from public.ikey_wp_line_drafts where expires_at<=now();
  delete from public.ikey_wp_devices where revoked_at<now()-interval '7 days';
 end $$;
 do $$ declare f record; begin

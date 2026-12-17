@@ -157,7 +157,7 @@ async function requireProjectUser(req,res,next){
     if(!raw||raw.length>256)return res.status(401).json({success:false,message:'請先登入'});
     const resolved=await authStore.resolveSession(hashToken(raw));
     if(!resolved||resolved.session.revoked_at||Date.parse(resolved.session.expires_at)<=Date.now()||!active(resolved.user))return res.status(401).json({success:false,message:'登入已失效'});
-    req.projectUser=resolved.user;req.projectSessionHash=hashToken(raw);next();
+    req.projectUser=resolved.user;req.projectSessionHash=hashToken(raw);req.projectSessionId=resolved.session.session_id;next();
   }catch{return res.status(503).json({success:false,message:'無法驗證登入狀態'});}
 }
 function sameProjectOrigin(req){
@@ -167,6 +167,7 @@ function sameProjectOrigin(req){
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
 require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
+require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
@@ -560,7 +561,7 @@ app.use('/api', (_req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUN
 // Guard management HTML on the server as well as the navigation. Static assets
 // are not authorization boundaries; every management API must verify its own actor.
 const protectedAdminPages = new Set([
-  '/super-admin.html', '/admin-egg.html', '/admin-accounts.html', '/admin-accounts-preview.html'
+  '/super-admin.html', '/admin-web-push.html', '/admin-egg.html', '/admin-accounts.html', '/admin-accounts-preview.html'
 ]);
 app.use(async (req,res,next)=>{
   if(req.method!=='GET' && req.method!=='HEAD')return next();
@@ -583,6 +584,7 @@ app.use(async (req,res,next)=>{
     return res.status(503).send('暫時無法驗證管理權限');
   }
 });
+app.get('/notifications.html',requireProjectUser,(_req,res)=>res.sendFile(path.join(__dirname,'public','notifications.html')));
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
 app.use((_err, _req, res, _next) => res.status(400).json({ ok: false, code: 'BAD_REQUEST' }));
 
