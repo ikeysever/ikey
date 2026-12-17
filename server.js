@@ -169,6 +169,7 @@ function sameProjectOrigin(req){
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
 terminalEvents.mount(app,requireProjectUser);
+require('./lib/terminal-commands').mountTerminalCommands(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,store:authStore,terminal:terminalEvents,storage:terminalEvents.storage});
 require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});

@@ -18,8 +18,8 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund
-      - run: node --check lib/terminal-events.js && node --check public/admin-terminal.js && node --check server.js
-      - run: node --test test/terminal-events.test.js test/terminal-storage.test.js test/superadmin-rbac.test.js test/web-push.test.js test/supabase-data-adapter.test.js
+      - run: node --check lib/terminal-commands.js && node --check lib/terminal-events.js && node --check public/admin-terminal.js && node --check server.js
+      - run: node --test test/terminal-events.test.js test/terminal-storage.test.js test/terminal-commands.test.js test/superadmin-rbac.test.js test/line-ingress.test.js test/web-push.test.js test/supabase-data-adapter.test.js
       - name: Isolated terminal history schema test
         env:
           PGPASSWORD: testonly
