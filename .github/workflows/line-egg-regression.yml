@@ -2,7 +2,7 @@ name: LINE egg regression
 on:
   pull_request:
   push:
-    branches: ['feat/line-easter-egg-v1']
+    branches: ['feat/line-easter-egg-v1','feat/line-easter-egg-admin-v1-1']
 jobs:
   isolated:
     runs-on: ubuntu-latest
@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund
-      - run: node --test test/line-egg.test.js test/line-ingress.test.js
+      - run: node --test test/line-egg.test.js test/line-ingress.test.js test/line-egg-admin.test.js
       - run: node --check lib/line-egg-service.js && node --check lib/line-egg-db.js && node --check lib/line-ingress.js
       - name: Isolated PostgreSQL scheduler tests
         env:
@@ -33,12 +33,15 @@ jobs:
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-test-setup.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/migrations/20261217-line-egg.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-scheduler.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-admin-setup.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/migrations/20261217-line-egg-admin.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/fixtures/line-egg-admin.sql
   baseline:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 458f2ba2511c31b4e369019131644269178bee95
+          ref: e5dc1782a6fb39150eecedc70b4becfae6db645c
           path: baseline
       - uses: actions/checkout@v4
         with:

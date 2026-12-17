@@ -166,6 +166,7 @@ function sameProjectOrigin(req){
 }
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
+require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
@@ -559,7 +560,7 @@ app.use('/api', (_req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUN
 // Guard management HTML on the server as well as the navigation. Static assets
 // are not authorization boundaries; every management API must verify its own actor.
 const protectedAdminPages = new Set([
-  '/super-admin.html', '/admin-accounts.html', '/admin-accounts-preview.html'
+  '/super-admin.html', '/admin-egg.html', '/admin-accounts.html', '/admin-accounts-preview.html'
 ]);
 app.use(async (req,res,next)=>{
   if(req.method!=='GET' && req.method!=='HEAD')return next();
