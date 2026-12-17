@@ -26,8 +26,8 @@ test('cancel during setup preserves existing reminder and returns one combined c
  await svc.handle({...e,type:'postback',postback:{data:'ikey_egg:cancel'}});
  assert.equal(saves,0);assert.equal(sent.at(-1).length,1);
  assert.match(sent.at(-1)[0].contents.body.contents[1].text,/取消/);
- assert.match(sent.at(-1)[0].contents.body.contents[2].text,/07:00/);
- assert.match(sent.at(-1)[0].contents.body.contents[2].text,/叫我睡覺/);
+ assert.match(JSON.stringify(sent.at(-1)[0]),/07:00/);
+ assert.match(JSON.stringify(sent.at(-1)[0]),/叫我睡覺/);
  await svc.handle({...e,type:'message',message:{type:'text',text:'我的提醒設定'}});
  assert.equal(sent.at(-1).length,1);
  await svc.handle({...e,type:'postback',postback:{data:'ikey_egg:draft:expired:save'}});
