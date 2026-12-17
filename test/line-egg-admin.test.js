@@ -16,3 +16,26 @@ test('egg draft survives a complete service restart',async()=>{
 });
 test('dark footer and differentiated buttons',()=>{const msg=card('彩蛋','說明',[post('叫我起床','ikey_egg:edit:wake'),post('叫我睡覺','ikey_egg:edit:sleep')]);assert.equal(msg.contents.styles.footer.backgroundColor,'#0B1220');assert.notEqual(msg.contents.footer.contents[0].color,msg.contents.footer.contents[1].color);});
 test('admin API denies ordinary users before database calls',async()=>{const app=express();app.use(express.json());require('../lib/line-egg-admin-router')(app,{requireUser:(q,r,n)=>{q.projectUser={global_role:'user'};n()},sameOrigin:()=>true,dbOverride:{rpc:async()=>{throw Error('must not call')}}});const server=app.listen(0);try{const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/admin/egg/users');assert.equal(r.status,403);}finally{server.close();}});
+
+test('cancel during setup preserves existing reminder and returns one combined card',async()=>{
+ const sent=[],row={kind:'wake',enabled:true,local_time:'07:00',due_at:'2026-12-20T23:00:00Z',version:1};let saves=0;
+ const db={list:async()=>[row],rpc:async()=>{saves++;return true;}};
+ const svc=createLineEggService({IKEY_EGG_ENABLED:'true',LINE_MESSAGING_ACCESS_TOKEN:'fake'},async(u,o)=>{sent.push(JSON.parse(o.body).messages);return {ok:true}},db);
+ const e={source:{type:'user',userId:'U'+'a'.repeat(32)},replyToken:'fake'};
+ await svc.handle({...e,type:'message',message:{type:'text',text:'叫我起床'}});
+ await svc.handle({...e,type:'postback',postback:{data:'ikey_egg:cancel'}});
+ assert.equal(saves,0);assert.equal(sent.at(-1).length,1);
+ assert.match(sent.at(-1)[0].contents.body.contents[1].text,/取消/);
+ assert.match(sent.at(-1)[0].contents.body.contents[2].text,/07:00/);
+ assert.match(sent.at(-1)[0].contents.body.contents[2].text,/叫我睡覺/);
+ await svc.handle({...e,type:'message',message:{type:'text',text:'我的提醒設定'}});
+ assert.equal(sent.at(-1).length,1);
+ await svc.handle({...e,type:'postback',postback:{data:'ikey_egg:draft:expired:save'}});
+ assert.match(sent.at(-1)[0].contents.body.contents[1].text,/休息/);
+ assert.equal(sent.at(-1)[0].contents.footer.contents[0].action.data,'ikey_egg:home');
+});
+test('database lookup failure gives actionable reply instead of silence',async()=>{
+ const sent=[];const svc=createLineEggService({IKEY_EGG_ENABLED:'true',LINE_MESSAGING_ACCESS_TOKEN:'fake'},async(u,o)=>{sent.push(JSON.parse(o.body).messages);return {ok:true}},{contact:async()=>{throw Error('offline')}});
+ const r=await svc.handle({type:'message',message:{type:'text',text:'彩蛋'},source:{type:'user',userId:'U'+'a'.repeat(32)},replyToken:'fake'});
+ assert.equal(r.status,'handled');assert.match(sent[0][0].contents.body.contents[1].text,/整理資料/);
+});
