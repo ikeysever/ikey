@@ -466,7 +466,7 @@ app.post('/api/projects/:projectId/devices/:deviceId/unlock',requireProjectUser,
  if(!sameProjectOrigin(req))return res.status(403).json({success:false,code:'INVALID_ORIGIN'});
  const {projectId,deviceId}=req.params;
  if(!validProjectDeviceId(projectId)||!/^[A-HJ-NP-Z2-9]{8}$/.test(deviceId))return res.status(400).json({success:false,message:'專案或裝置編號格式錯誤'});
- const outcome=await requestProjectUnlock(authStore,req.projectUser.user_id,projectId,deviceId);
+ const outcome=await requestProjectUnlock(authStore,req.projectUser.user_id,projectId,deviceId,'WEB',{username:req.projectUser.username});
  return res.status(outcome.status).json(outcome.body);
 });
 // Reserved authenticated device command API. No physical action is possible
