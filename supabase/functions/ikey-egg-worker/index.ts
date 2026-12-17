@@ -17,13 +17,13 @@ Deno.serve(async req=>{
  const token=await db('rpc/ikey_egg_worker_config',{p_secret:secret});
  if(typeof token!=='string'||!token)return reply(401,{ok:false});
  const [q,u]=await Promise.all([line(token,'quota'),line(token,'quota/consumption')]);
- if(!q.ok||!u.ok)return reply(503,{ok:false,reason:'quota_unknown'});
+ if(!q.ok||!u.ok){await db('rpc/ikey_egg_claim',{p_cap:0,p_remaining:0});return reply(503,{ok:false,reason:'quota_unknown'});}
  const quota=await q.json(),usage=await u.json();
  // Finite quotas only; keep 90% of the plan available to core iKey, cap egg at 100/month.
- if(quota.type!=='limited'||!Number.isSafeInteger(quota.value)||!Number.isSafeInteger(usage.totalUsage))return reply(200,{ok:true,reason:'quota_unverified'});
+ if(quota.type!=='limited'||!Number.isSafeInteger(quota.value)||!Number.isSafeInteger(usage.totalUsage)){await db('rpc/ikey_egg_claim',{p_cap:0,p_remaining:0});return reply(200,{ok:true,reason:'quota_unverified'});}
  const cap=Math.min(100,Math.floor(quota.value*0.1));
  const remaining=Math.min(8,Math.max(0,quota.value-usage.totalUsage-Math.ceil(quota.value*0.9)));
- if(!cap||!remaining)return reply(200,{ok:true,reason:'reserved_quota'});
+ if(!cap||!remaining){await db('rpc/ikey_egg_claim',{p_cap:0,p_remaining:0});return reply(200,{ok:true,reason:'reserved_quota'});}
  const rows=await db('rpc/ikey_egg_claim',{p_cap:cap,p_remaining:remaining});
  const results=await Promise.allSettled(rows.map(async row=>{
   const fresh=await db('ikey_egg_reminders?select=version,delivery_id,enabled&line_id=eq.'+encodeURIComponent(row.line_id)+'&kind=eq.'+row.kind);

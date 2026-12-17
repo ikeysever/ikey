@@ -2,7 +2,7 @@
 2026-12-17 — EGG-01 E / 02 D / 03 B / 04 B / 05 E / 06 B / 07 D / 08 A / 09 A / 10 D / 11 D.
 - 全部好友、起床與睡覺各一組，臺灣時間。單次、每日、平日、假日、自訂星期。
 - 起床每五分鐘一次最多六次，四種確認方式；睡覺一次暖心訊息（未確認延後，不實作）。
-- LINE 原生時間選擇、快捷時間、自訂文字以「彩蛋 」開頭，避免誤攔排程申請或六位數綁定碼。
+- LINE 原生時間選擇、快捷時間、自訂文字可直接輸入（限彩蛋時間設定階段），或以「彩蛋 」開頭，避免誤攔排程申請或六位數綁定碼。
 - Supabase RLS/server role only; separate reminder records, atomic claim and persistent retry key, no business table edits.
 - Independent Edge worker / Cron, no Render cron paid service. Before enable: verify plan, token, quota, migrations, signed webhook and actual Rich Menu.
 - Conservative provisional budget: min(100, 10% of confirmed finite monthly quota) for egg, reserve 90% for core, deny unknown quotas. Never upgrade plans. LINE quota values may be delayed; reserve cannot guarantee absolute priority over concurrent core pushes.

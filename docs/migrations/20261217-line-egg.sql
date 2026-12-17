@@ -96,15 +96,15 @@ create or replace function public.ikey_egg_claim(p_cap integer,p_remaining integ
 returns setof public.ikey_egg_reminders language plpgsql set search_path=pg_catalog,public as $$
 declare r public.ikey_egg_reminders%rowtype; n integer; cap integer; month_start timestamptz;
 begin
- if p_cap is null or p_remaining is null or p_cap<1 or p_remaining<1 then return; end if;
- cap:=least(p_cap,100);
+ cap:=least(greatest(coalesce(p_cap,0),0),100);
+ p_remaining:=greatest(coalesce(p_remaining,0),0);
  perform pg_advisory_xact_lock(381799102);
  month_start:=date_trunc('month',now() at time zone 'Asia/Taipei') at time zone 'Asia/Taipei';
  delete from public.ikey_egg_delivery_budget where reserved_at<now()-interval '62 days';
  select count(*) into n from public.ikey_egg_delivery_budget where reserved_at>=month_start;
  for r in select * from public.ikey_egg_reminders where enabled and due_at<=now() and (lease_until is null or lease_until<=now()) order by due_at limit 20 for update skip locked loop
   if r.due_at<now()-interval '3 minutes' then perform public.ikey_egg_advance(r.line_id,r.kind,r.version); continue; end if;
-  if p_remaining<=0 then exit; end if;
+  if p_remaining<=0 then continue; end if;
   if r.delivery_id is null then
    if n>=cap then continue; end if;
    if r.attempt>=6 then perform public.ikey_egg_advance(r.line_id,r.kind,r.version);continue;end if;
@@ -125,7 +125,7 @@ begin
  select * into r from public.ikey_egg_reminders where line_id=p_line and kind=p_kind and version=p_version and delivery_id=p_delivery and enabled for update;
  if not found then return false;end if;
  if p_result='retry' then update public.ikey_egg_reminders set lease_until=now()+interval '45 seconds' where line_id=p_line and kind=p_kind;return true;end if;
- if p_result='accepted' and r.kind='wake' and r.attempt<6 then
+ if p_result='accepted' and r.kind='wake' then
  update public.ikey_egg_reminders set due_at=now()+interval '5 minutes',delivery_id=null,lease_until=null where line_id=p_line and kind=p_kind;
  elsif p_result in ('accepted','skip') then perform public.ikey_egg_advance(p_line,p_kind,p_version);
  else return false;end if;
