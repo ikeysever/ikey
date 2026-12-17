@@ -167,12 +167,12 @@ function sameProjectOrigin(req){
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
 require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
-require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
+const webPushRuntime=require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
 require('./lib/admin-slot-unlock-router')(app,{store:authStore,requireProjectUser,sameProjectOrigin});
-require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requireDevice,sameProjectOrigin});
+require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requireDevice,sameProjectOrigin,onCommandCompleted:()=>webPushRuntime.kickUnlock()});
 require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requireProjectUser});
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
