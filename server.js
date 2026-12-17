@@ -587,7 +587,7 @@ app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }))
 app.use((_err, _req, res, _next) => res.status(400).json({ ok: false, code: 'BAD_REQUEST' }));
 
 if (require.main === module) {
-  if(process.env.IKEY_EGG_WORKER_PROVISION==='true'){
+  if(process.env.IKEY_EGG_ENABLED==='true'&&process.env.IKEY_EGG_WORKER_PROVISION==='true'){
     try{require('./lib/line-egg-db').createEggDb().rpc('provision',{p_token:process.env.LINE_MESSAGING_ACCESS_TOKEN}).then(ok=>console.info('LINE egg worker provision',ok===true?'READY':'UNCONFIRMED')).catch(()=>console.warn('LINE egg worker provision unavailable'));}catch{console.warn('LINE egg worker config unavailable');}
   }
   const port = Number(process.env.PORT) || 3000;
