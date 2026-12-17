@@ -25,7 +25,9 @@
   el('verify-form').hidden=!current||!testId||!!active?.verified;
   el('enable').textContent=active?.verified&&active?.valid?'通知已啟用':'啟用通知';
   el('enable').classList.toggle('wp-bound',!!active?.verified&&!!active?.valid);
-  if(active?.verified&&active?.valid)el('enable').disabled=true;
+  const healthy=!!active?.verified&&!!active?.valid&&supported()&&Notification.permission==='granted';
+  el('enable').hidden=healthy;
+  if(healthy)el('enable').disabled=true;
   el('test').textContent=active?.verified?'發送測試通知':'重新發送驗證通知';
   const wrap=el('devices');wrap.replaceChildren();
   for(const d of data?.devices||[]){const row=node('div',undefined,'wp-row');row.append(node('strong',d.label+(d.id===current?.id?'（本裝置）':'')),node('p',(d.valid?(d.verified?'已驗證':'等待驗證'):'已失效／撤銷')+' · 最後活動 '+fmt(d.last_seen)));if(d.valid)row.append(button('移除裝置',()=>run(async()=>{if(!confirm('確定移除這台推播裝置？'))return;await api('revoke',{device_id:d.id});if(current?.id===d.id){await (await registration?.pushManager.getSubscription())?.unsubscribe();current=null;testId=null;}await load(false);}), 'danger'));wrap.append(row);}
