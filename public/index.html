@@ -7,7 +7,7 @@
   <title>iKey｜登入與註冊</title><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" type="image/svg+xml" href="/assets/brand/ikey-nextgen.svg">
   <link rel="stylesheet" href="/style.css?v=20261020-8">
-  <script src="/app.js?v=20261109-session-resume1" defer></script>
+  <script src="/app.js?v=20261218-password4" defer></script>
 <link rel="stylesheet" href="/mobile-layout.css?v=20261217-2"><script src="/mobile-layout.js?v=20261217-2" defer></script></head>
 <body>
   <main class="shell">
@@ -23,7 +23,7 @@
       </div>
       <form id="auth-form" novalidate>
         <label for="account">帳號</label>
-        <input id="account" name="account" type="text" autocomplete="username" maxlength="24" required placeholder="例如 ikey_user">
+        <input id="account" name="account" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24" required placeholder="例如 ikey_user">
         <div id="register-fields" hidden><label for="display-name">顯示名稱</label><input id="display-name" name="display_name" type="text" maxlength="80" autocomplete="nickname" placeholder="請輸入顯示名稱" disabled></div>
         <label for="password">密碼</label>
         <div class="password-row">
@@ -31,7 +31,7 @@
           <button type="button" id="toggle-password" aria-label="顯示密碼" aria-pressed="false" title="顯示密碼"><svg id="eye-open" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg id="eye-closed" hidden viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A11 11 0 0 1 12 5c6.4 0 10 7 10 7a15 15 0 0 1-3.3 3.9M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2"/><path d="M10 10a3 3 0 0 0 4 4"/></svg></button>
         </div>
         <div id="confirm-field" hidden><label for="confirm">確認密碼</label><div class="password-row"><input id="confirm" name="confirm" type="password" maxlength="128" autocomplete="new-password" placeholder="再次輸入密碼" disabled><button id="toggle-confirm" type="button" aria-label="顯示確認密碼" aria-pressed="false" title="顯示確認密碼"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
-        <p id="register-note" class="hint" hidden>帳號需小寫英文字母開頭，4–24 字元，僅限小寫英文、數字及底線；密碼至少 8 字元。</p>
+        <p id="register-note" class="hint" hidden>帳號需小寫英文字母開頭，4–24 字元，僅限小寫英文、數字及底線；密碼至少 4 字元，不限大小寫。</p>
         <button id="submit" class="submit" type="submit">登入系統</button>
         <p id="message" class="message" role="status" aria-live="polite"></p>
       </form>

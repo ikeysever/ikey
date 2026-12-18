@@ -140,7 +140,7 @@ function setMode(next) {
   registerNote.hidden = !registering;
   account.maxLength = registering ? 24 : 128;
   account.placeholder = registering ? '例如 ikey_user' : '請輸入帳號';
-  password.minLength = registering ? 8 : 0;
+  password.minLength = registering ? 4 : 0;
   setMessage('');
   updateAvailability();
 }
@@ -177,7 +177,7 @@ form.addEventListener('submit', async event => {
   if (registering && !/^[a-z][a-z0-9_]{3,23}$/.test(username)) return setMessage('帳號須以小寫英文字母開頭，長度 4–24 字元，只能包含小寫英文、數字及底線。', true);
   if (registering && (!displayName.value.trim() || displayName.value.length > 80)) return setMessage('請填寫顯示名稱（最多 80 字元）。', true);
   if (!username || !password.value) return setMessage('請輸入帳號與密碼。', true);
-  if (registering && (password.value.length < 8 || password.value.length > 128)) return setMessage('密碼長度須為 8–128 字元。', true);
+  if (registering && (password.value.length < 4 || password.value.length > 128)) return setMessage('密碼長度須為 4–128 字元。', true);
   if (registering && password.value !== confirmPassword.value) return setMessage('兩次密碼不一致。', true);
   // Availability checks are advisory; the server performs all authentication and authorization.
   // Do not block a valid login merely because the separate health probe timed out.

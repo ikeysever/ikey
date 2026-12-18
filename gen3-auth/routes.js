@@ -60,7 +60,7 @@ function createRouter(store) {
       await store.audit({user_id:user.user_id,event_type:"register",result:"success",auth_method:"password"});
       return res.status(201).json({success:true,user:safeUser(user),message:"帳號建立成功，請使用帳號與密碼登入"});
     }catch(err){
-      if(err.message==="INVALID_PASSWORD")return res.status(400).json({success:false,message:"密碼須為 8 至 128 字元"});
+      if(err.message==="INVALID_PASSWORD")return res.status(400).json({success:false,message:"密碼須為 4 至 128 字元"});
       console.error("Gen3 registration error",err.code||err.message);
       return res.status(503).json({success:false,message:"暫時無法註冊，請稍後再試"});
     }
