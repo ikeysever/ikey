@@ -191,7 +191,15 @@ form.addEventListener('submit', async event => {
     if (!response.ok || !result.success) return setMessage(result.message || '目前無法完成操作。', true);
     password.value = '';
     confirmPassword.value = '';
-    if (registering) setMessage('帳號建立成功，請返回登入頁。');
+    if (registering) {
+      setMode('login');
+      account.value = result.user?.username || username;
+      displayName.value = '';
+      if (password.type !== 'password') document.getElementById('toggle-password').click();
+      if (confirmPassword.type !== 'password') document.getElementById('toggle-confirm').click();
+      setMessage('帳號建立成功，請輸入密碼登入。');
+      password.focus();
+    }
     else {
       setMessage('登入成功。');
       await prepareWelcomeAudio();
