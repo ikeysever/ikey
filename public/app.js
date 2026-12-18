@@ -174,7 +174,7 @@ form.addEventListener('submit', async event => {
   if(mode==='login')unlockWelcomeAudio();
   const registering = mode === 'register';
   const username = account.value.trim();
-  if (registering && !/^[a-z][a-z0-9_]{3,23}$/.test(username)) return setMessage('帳號須以小寫英文字母開頭，長度 4–24 字元，只能包含小寫英文、數字及底線。', true);
+  if (registering && !/^[a-z][a-z0-9_.]{3,23}$/.test(username)) return setMessage('帳號須以小寫英文字母開頭，長度 4–24 字元，只能包含小寫英文、數字、底線及句點（.）。', true);
   if (registering && (!displayName.value.trim() || displayName.value.length > 80)) return setMessage('請填寫顯示名稱（最多 80 字元）。', true);
   if (!username || !password.value) return setMessage('請輸入帳號與密碼。', true);
   if (registering && (password.value.length < 4 || password.value.length > 128)) return setMessage('密碼長度須為 4–128 字元。', true);

@@ -48,8 +48,8 @@ function createRouter(store) {
       const display_name=String(req.body?.display_name||"").trim();
       if(!display_name||display_name.length>MAX_NAME)return res.status(400).json({success:false,message:"顯示名稱不符合規定"});
       const username=String(req.body?.username||"").trim().toLowerCase();
-      if(!/^[a-z][a-z0-9_]{3,23}$/.test(username))
-        return res.status(400).json({success:false,message:"帳號須為 4 至 24 字元英數字或底線，並以字母開頭"});
+      if(!/^[a-z][a-z0-9_.]{3,23}$/.test(username))
+        return res.status(400).json({success:false,message:"帳號須為 4 至 24 字元小寫英文、數字、底線或句點（.），並以字母開頭"});
       const password_hash=passwordHash(req.body?.password);
       const now=new Date().toISOString();
       const user={user_id:crypto.randomUUID(),username,password_hash,display_name,
@@ -72,7 +72,7 @@ function createRouter(store) {
   const prefetchKey=(req,id)=>rateKey("prefetch",req.ip,id);
   router.post("/prefetch",async(req,res)=>{
     const identifier=String(req.body?.identifier||"").trim().toLowerCase();
-    if(!/^[a-z][a-z0-9_]{3,23}$/.test(identifier))return res.status(204).end();
+    if(!/^[a-z][a-z0-9_.]{3,23}$/.test(identifier))return res.status(204).end();
     const key=prefetchKey(req,identifier),now=Date.now();
     const previous=prefetchThrottle.get(key)||0;
     if(now-previous<10000)return res.status(204).end();
@@ -88,7 +88,7 @@ function createRouter(store) {
   router.post("/login",async(req,res)=>{
     try {
       const identifier=String(req.body?.identifier||"").trim().toLowerCase();
-      if(!/^[a-z][a-z0-9_]{3,23}$/.test(identifier))return res.status(401).json({success:false,message:"帳號或密碼錯誤"});
+      if(!/^[a-z][a-z0-9_.]{3,23}$/.test(identifier))return res.status(401).json({success:false,message:"帳號或密碼錯誤"});
       if(!throttle("login:"+req.ip+":"+identifier,10)) return res.status(429).json({success:false,message:"請稍後再試"});
       // Independent reads run together; do not reveal or verify credentials before rate-limit approval.
       const started=Date.now();
