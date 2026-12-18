@@ -56,6 +56,33 @@
  function action(e,a,answer){return run(async()=>{await api('action',{event_id:e.id,action:a,answer});const reg=await navigator.serviceWorker.getRegistration();for(const n of await reg?.getNotifications({tag:'wp-wake'})||[])n.close();await load(false);message('本帳號提醒已更新。');});}
  async function enroll(sub){const r=await api('subscribe',{subscription:sub.toJSON(),label:label()});current=r.device;if(r.test_id)testId=r.test_id;return r;}
  async function getReg(){if(!supported()||ios&&!standalone)return null;if(!registration){registration=await navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});registration=await navigator.serviceWorker.ready;}return registration;}
+ const feedbackStatuses={pending:'待處理',in_progress:'處理中',handled:'已處理',closed:'已結案'};
+ let feedbackPage=0;
+ async function loadFeedback(page=feedbackPage){
+  const panel=el('feedback-panel');
+  if(!panel)return;
+  panel.hidden=!data.canReviewFeedback;
+  if(panel.hidden){el('feedback-reports').replaceChildren();return;}
+  const {reports,more}=await api('feedback?page='+page);
+  feedbackPage=page;
+  const list=el('feedback-reports');
+  list.replaceChildren();
+  for(const report of reports){
+   const row=node('div',undefined,'wp-row'),select=node('select');
+   select.setAttribute('aria-label','回報 '+report.id+' 的處理狀態');
+   for(const [value,label] of Object.entries(feedbackStatuses)){const option=node('option',label);option.value=value;select.append(option);}
+   select.value=report.status;
+   row.append(node('strong',report.reporter+' · LINE 私人聊天'),node('p',report.body),node('small',fmt(report.created_at)+' · '+report.id),select,button('儲存狀態',()=>run(async()=>{
+    await api('feedback',{id:report.id,status:select.value,version:report.updated_at});
+    await loadFeedback();
+    message('已更新回報狀態。');
+   })));
+   list.append(row);
+  }
+  if(!reports.length)list.append(node('p','目前沒有問題回報。'));
+  if(page>0)list.append(button('上一頁',()=>run(()=>loadFeedback(page-1))));
+  if(more)list.append(button('下一頁',()=>run(()=>loadFeedback(page+1))));
+ }
  async function load(reconcile=true){try{const [s,r,h]=await Promise.all([api('status'),api('reminders'),api('events?category='+(life?'life':'system'))]);data=s;reminders=r.reminders;events=h.events.filter(e=>life?['wake','sleep'].includes(e.kind):!['wake','sleep'].includes(e.kind));const reg=life?null:await getReg();if(reg&&Notification.permission==='granted'){
   const sub=await reg.pushManager.getSubscription();
   if(sub){current=data.devices.find(d=>d.current&&d.valid)||null;}else{current=null;testId=null;}
@@ -63,7 +90,7 @@
  if(current&&!data.devices.some(d=>d.id===current.id&&d.valid)){current=null;testId=null;}
  if(current&&data.devices.some(d=>d.id===current.id&&d.verified))testId=null;
  if(current&&!testId&&!current.verified){const e=events.find(e=>e.kind==='test'&&e.verification_required&&e.test_device===current.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now());if(e)testId=e.id;}
- renderDevice();renderReminders();renderEvents();syncForm();if(reconcile||!status.textContent||status.textContent==='正在驗證登入…')message('已載入通知設定。');
+ renderDevice();renderReminders();renderEvents();syncForm();await loadFeedback();if(reconcile||!status.textContent||status.textContent==='正在驗證登入…')message('已載入通知設定。');
  }catch(e){message(e.message);}}
  async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){message(e.message);}finally{busy=false;renderDevice();}}
  if(!life){el('enable').onclick=()=>run(async()=>{if(!supported()||ios&&!standalone)throw Error('請使用相容瀏覽器或從主畫面開啟');const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('尚未授予通知權限');const reg=await getReg();let sub=await reg.pushManager.getSubscription();if(sub&&!current&&data.devices.some(d=>d.current&&!d.valid)){await sub.unsubscribe();sub=null;}if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(data.publicKey)});await enroll(sub);await load(false);message(current?.verified?'通知已啟用':'測試通知已排入佇列，收到後請輸入驗證碼。');});

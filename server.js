@@ -176,7 +176,7 @@ require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requ
 require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requireProjectUser});
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
-lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore);
+lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore,process.env,globalThis.fetch,{db:webPushRuntime.db,kick:webPushRuntime.kick});
 lineWpService=require('./lib/line-web-push-settings').createLineWpSettings(authStore);
 require('./lib/line-binding-router').mountLineBindingRoutes(app,{service:lineService,requireUser:requireProjectUser,csrfSecret:process.env.IKEY_LINE_TRUST_SECRET||process.env.IKEY_LINE_CODE_SECRET});
 require('./lib/line-notification-preferences-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
