@@ -75,6 +75,8 @@
  }
  el('read-all').onclick=()=>run(async()=>{await api('read',{id:'all',category:life?'life':'system'});await load(false);});
  el('refresh').onclick=()=>run(()=>load(true));
+ let pushRefreshPending=false;
+ navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type!=='ikey:notification-changed')return;if(pushRefreshPending)return;pushRefreshPending=true;setTimeout(()=>{pushRefreshPending=false;if(!busy&&!document.hidden)load(false);},250);});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy)load(false);});
  load(true);
 })();
