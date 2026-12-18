@@ -40,6 +40,17 @@
  function control(r,action){return run(async()=>{if(!confirm('確認'+({pause:'暫停',resume:'恢復',delete:'刪除'})[action]+'提醒？'))return;await api('reminders/control',{kind:r.kind,version:r.version,action});await load(false);});}
  function renderEvents(){const wrap=el('events');wrap.replaceChildren();for(const e of events){const row=node('div',undefined,'wp-row'+(!e.read_at?' unread':'')+(e.id===target?' wp-target':''));row.id='event-'+e.id;const deliveries=e.ikey_wp_deliveries||[],accepted=deliveries.filter(d=>d.state==='accepted').length;row.append(node('strong',e.title),node('p',e.body),node('small',fmt(e.created_at)+' · '+(e.resolved_at?'已處理':Date.parse(e.expires_at)<=Date.now()?'已逾期':'有效')+' · '+(accepted?'推播服務已接受 '+accepted+' 台（非送達證明）':deliveries.some(d=>['queued','sending'].includes(d.state))?'等待發送':'未確認送達')));
  const actions=node('div',undefined,'wp-actions');
+ if(e.kind==='feedback'&&data.canReviewFeedback){
+  const details=node('div',undefined,'wp-row');row.append(details);
+  actions.append(button('查看回報詳情',()=>run(async()=>{
+   const result=await api('feedback?id='+encodeURIComponent(e.run_id));
+   const report=result.reports.find(r=>r.id===e.run_id);
+   details.replaceChildren();
+   if(!report){details.append(node('p','找不到對應回報，請至下方問題回報區查看。'));return;}
+   details.append(node('strong',report.reporter),node('p',report.body),node('small','處理狀態：'+(feedbackStatuses[report.status]||report.status)));
+  }),'primary'));
+  if(!deliveries.length)row.append(node('small','未建立推播：請確認裝置已驗證且未撤銷。'));
+ }
  if(e.kind==='unlock'&&e.project_id){const a=node('a','開鎖控制中心 →');a.href='/project-unlock.html?id='+encodeURIComponent(e.project_id);actions.append(a);}
  if(!e.read_at)actions.append(button('標為已讀',()=>run(async()=>{await api('read',{id:e.id});await load(false);})));
  if(e.kind==='test'&&e.verification_required&&e.test_device===current?.id&&!e.resolved_at&&Date.parse(e.expires_at)>Date.now())actions.append(button('輸入驗證碼',()=>{testId=e.id;renderDevice();el('verify-code').focus();}));
