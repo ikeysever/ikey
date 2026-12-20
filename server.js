@@ -171,16 +171,16 @@ adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
 terminalEvents.mount(app,requireProjectUser);
 require('./lib/terminal-commands').mountTerminalCommands(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,store:authStore,terminal:terminalEvents,storage:terminalEvents.storage});
 require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
-require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
+const webPushRuntime=require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const lineNotifications=require('./lib/line-notification-dispatcher').createLineNotificationDispatcher(authStore);
 require('./lib/project-access-requests-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,lineNotifications});
 require('./lib/admin-slot-unlock-router')(app,{store:authStore,requireProjectUser,sameProjectOrigin});
-require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requireDevice,sameProjectOrigin});
+require('./lib/serial-test-router')(app,{store:authStore,requireProjectUser,requireDevice,sameProjectOrigin,onCommandCompleted:()=>webPushRuntime.kickUnlock()});
 require('./lib/device-heartbeat-router')(app,{store:authStore,requireDevice,requireProjectUser});
 // LINE is opt-in and fails closed until matching GAS v2 schema and trust are ready.
 lineService=require('./lib/line-supabase-binding-service').createSupabaseLineBindingService(authStore);
-lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore);
+lineMenuService=require('./lib/line-menu-service').createLineMenuService(authStore,process.env,globalThis.fetch,{db:webPushRuntime.db,kick:webPushRuntime.kick});
 lineWpService=require('./lib/line-web-push-settings').createLineWpSettings(authStore);
 require('./lib/line-binding-router').mountLineBindingRoutes(app,{service:lineService,requireUser:requireProjectUser,csrfSecret:process.env.IKEY_LINE_TRUST_SECRET||process.env.IKEY_LINE_CODE_SECRET});
 require('./lib/line-notification-preferences-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
@@ -470,7 +470,8 @@ app.post('/api/projects/:projectId/devices/:deviceId/unlock',requireProjectUser,
  if(!sameProjectOrigin(req))return res.status(403).json({success:false,code:'INVALID_ORIGIN'});
  const {projectId,deviceId}=req.params;
  if(!validProjectDeviceId(projectId)||!/^[A-HJ-NP-Z2-9]{8}$/.test(deviceId))return res.status(400).json({success:false,message:'專案或裝置編號格式錯誤'});
- const outcome=await requestProjectUnlock(authStore,req.projectUser.user_id,projectId,deviceId);
+  if(req.get('X-iKey-Action')!=='PHYSICAL_UNLOCK')return res.status(409).json({success:false,code:'REFRESH_REQUIRED',message:'請重新整理頁面後確認實體開鎖。'});
+ const outcome=await requestProjectUnlock(authStore,req.projectUser.user_id,projectId,deviceId,'WEB',{username:req.projectUser.username});
  return res.status(outcome.status).json(outcome.body);
 });
 // Reserved authenticated device command API. No physical action is possible
@@ -545,7 +546,7 @@ app.post('/api/admin/accounts/action',requireProjectUser,async(req,res)=>{
   payload.status=status;
  }
  if(action==='adminAccountResetPassword'){
-  if(typeof password!=='string'||password.length<8||password.length>128)return res.status(400).json({success:false,message:'密碼長度須為 8 至 128 字元'});
+  if(typeof password!=='string'||password.length<4||password.length>128)return res.status(400).json({success:false,message:'密碼長度須為 4 至 128 字元'});
   payload.password_hash=require('./gen3-auth/core').passwordHash(password);
  }
  try{
@@ -601,3 +602,4 @@ if (require.main === module) {
   app.listen(port, '0.0.0.0', () => console.log('iKey 3.1 API listening on ' + port));
 }
 module.exports = app;
+

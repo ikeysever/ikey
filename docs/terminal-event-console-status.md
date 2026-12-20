@@ -14,3 +14,4 @@ The draft includes allowlisted GET/POST/PUT/PATCH/DELETE, simple aliases, SQL-sh
 
 ## Review correction
 Fixed the migration dollar-quote/regex serialization defect found by the first incident SQL CI run, tightened mutation result confirmation and transaction rejection reporting, maintenance grant expiration, explicit history pages and post-interruption status checks; added actual local HTTP transport and high-risk authorization tests. Production remains unchanged.
+

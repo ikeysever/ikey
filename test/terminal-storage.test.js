@@ -9,3 +9,4 @@ test('storage sends fixed resources in batches, reports bounded overflow and nev
 test('failed persistence keeps the bounded queue and backs off',async()=>{
  let now=1000000,count=0;const t=createTerminalStorage({url:'https://example.supabase.co',key:'test',autoStart:false,clock:()=>now,fetcher:async()=>{count++;return {ok:false,status:503};}});t.enqueue({id:'x'});assert.equal(await t.flush(),false);assert.equal(t.status().pending,1);assert.equal(t.status().retrying,true);await t.flush();assert.equal(count,1);now+=60000;await t.flush();assert.equal(count,2);
 });
+

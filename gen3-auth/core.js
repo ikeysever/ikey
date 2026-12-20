@@ -8,7 +8,7 @@ const token = () => crypto.randomBytes(32).toString("base64url");
 const nowIso = () => new Date().toISOString();
 
 function passwordHash(password) {
-  if (typeof password !== "string" || password.length < 8 || password.length > 128) throw new Error("INVALID_PASSWORD");
+  if (typeof password !== "string" || password.length < 4 || password.length > 128) throw new Error("INVALID_PASSWORD");
   const salt = crypto.randomBytes(16);
   const derived = crypto.scryptSync(password, salt, 64);
   return "scrypt:v1:" + salt.toString("base64url") + ":" + derived.toString("base64url");

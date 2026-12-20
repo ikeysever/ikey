@@ -36,3 +36,4 @@ begin
 end $$;
 reset role;
 do $$ begin if has_function_privilege('anon','public.ikey_terminal_incidents_update(jsonb)','EXECUTE') then raise exception 'public incident update';end if;end $$;
+

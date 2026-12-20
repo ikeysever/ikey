@@ -8,7 +8,7 @@
  const unlock=$('quick-request-unlock');
  const checked=new Set();
  const setStatus=s=>{status.textContent=s};
- const eventLabels={pending:['指令已排入佇列','等待裝置領取','#facc15'],claimed:['ESP32 已領取指令','等待執行回報','#67e8f9'],completed:['序列埠測試成功','未執行實體開鎖','#4ade80'],expired:['指令回報逾時','未收到裝置回報','#f87171'],cancelled:['指令取消成功','已取消指令','#94a3b8'],failed:['操作失敗','請查看操作結果','#f87171'],network:['連線異常','結果未確認','#facc15']};
+ const eventLabels={pending:['指令已排入佇列','等待裝置領取','#facc15'],claimed:['ESP32 已領取指令','等待執行回報','#67e8f9'],completed:['開鎖成功','已收到實體回授','#4ade80'],unverified:['開鎖結果未確認','請先檢查現場及回授線','#facc15'],expired:['指令回報逾時','未收到裝置回報','#f87171'],cancelled:['指令取消成功','已取消指令','#94a3b8'],failed:['操作失敗','請查看操作結果','#f87171'],network:['連線異常','結果未確認','#facc15']};
  function showEventToast(event){const data=eventLabels[event];if(!data)return;const host=dialog.open?dialog:document.body;let stack=host.querySelector('.ikey-quick-toasts');if(!stack){stack=document.createElement('div');stack.className='ikey-quick-toasts';stack.setAttribute('aria-live','polite');stack.style.cssText='position:fixed;right:18px;bottom:18px;width:min(360px,calc(100vw - 36px));z-index:99999;display:grid;gap:8px;pointer-events:none';host.append(stack);}const item=document.createElement('div');item.style.cssText='background:#142034;color:#f8fafc;border:1px solid #35465e;border-left:4px solid '+data[2]+';border-radius:10px;padding:14px;box-shadow:0 8px 24px #0005;display:flex;gap:12px;pointer-events:auto';const content=document.createElement('div'),title=document.createElement('strong'),body=document.createElement('div'),close=document.createElement('button');title.textContent=data[0];title.style.color=data[2];body.textContent=data[1];close.type='button';close.textContent='×';close.setAttribute('aria-label','關閉通知');close.style.cssText='margin-left:auto;background:none;border:0;color:inherit;cursor:pointer';close.onclick=()=>item.remove();content.append(title,body);item.append(content,close);stack.append(item);while(stack.children.length>5)stack.firstElementChild.remove();setTimeout(()=>item.remove(),8000);}
  const sounds={pending:'上傳中',claimed:'綁定中',completed:'上傳成功',expired:'連線異常',cancelled:'櫃門關閉',failed:'上傳失敗',network:'連線異常'};let notificationAudio;const playSound=event=>{showEventToast(event);try{if(!sounds[event])return;notificationAudio?.pause();notificationAudio=new Audio('/assets/notification/wav/'+encodeURIComponent('木琴_'+sounds[event]+'.wav'));notificationAudio.volume=1.0;notificationAudio.play().catch(()=>{});}catch{}};const playQueued=()=>playSound('pending');
  const request=async url=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!r.ok||data.success!==true)throw Error(data.message||'無法取得資料');return data};
@@ -19,7 +19,7 @@
   const n=chosen().length;
   unlock.disabled=unlockPending||!n;
   count.textContent='已選 '+n+' 台';
-  // Physical unlock execution is not available; selection must never imply readiness.
+
   submit.disabled=serialTestPending||!serialTestEnabled||n!==1||chosen()[0]?.can_manage!==true;
  };
  function renderDevices(){
@@ -34,14 +34,14 @@
    const box=document.createElement('input');box.type='checkbox';box.checked=checked.has(key(d));
    box.addEventListener('change',()=>{if(box.checked)checked.add(key(d));else checked.delete(key(d));update()});
    const info=document.createElement('span');const name=document.createElement('strong');name.textContent=d.device_name||'iBOX';
-   const details=document.createElement('small');details.textContent=d.device_id+' · '+(d.control_ready===true?'待驗證指令服務':'開鎖服務未就緒');
+   const details=document.createElement('small');details.textContent=d.device_id+' · '+(d.can_manage?'管理員':'一般使用者');
    info.append(name,details);label.append(box,info);options.append(label);
   }
   update();
  }
  function changeProject(){
   checked.clear();manual.value='';renderDevices();
-  setStatus(!project.value?'請先選擇專案。':'可搜尋並勾選此專案的 iBOX；目前開鎖指令服務尚未啟用。');
+  setStatus(!project.value?'請先選擇專案。':'可搜尋並勾選此專案的 iBOX，確認後將實際開鎖。');
  }
  async function loadDevices(){
   managedDevices=[];
@@ -70,7 +70,7 @@
  async function refreshSerialTest(){
   serialTestEnabled=false;update();
   try{
-   const r=await fetch('/api/serial-test/config',{credentials:'same-origin',cache:'no-store'});
+   const r=await fetch('/api/physical-unlock/config',{credentials:'same-origin',cache:'no-store'});
    const data=await r.json();
    serialTestEnabled=r.ok&&data.enabled===true;
   }catch{}
@@ -95,13 +95,14 @@
     for(const record of event.message.records)if(record.recordType==='text'){try{id=new TextDecoder(record.encoding||'utf-8').decode(record.data).trim().toUpperCase()}catch{}}
     const d=scoped().find(d=>d.device_id===id);
     if(!d){setStatus('NFC 裝置未綁定至所選專案。');return;}
-    checked.add(key(d));manual.value='';renderDevices();setStatus('已勾選 '+d.device_id+'；實體開鎖服務尚未啟用。');
+    checked.add(key(d));manual.value='';renderDevices();setStatus('已勾選 '+d.device_id+'，請核對後再開鎖。');
    };
   }catch(e){setStatus('NFC 無法啟動：'+e.message)}
  });
  unlock.addEventListener('click',async()=>{
   const targets=chosen();
   if(unlockPending||!targets.length)return;
+  if(serialTestPending||!window.confirm('確定要開啟以下實體鎖嗎？ '+targets.map(d=>d.device_id).join('、')))return;
   unlockPending=true;update();
   const messages=[];
   try{
@@ -109,7 +110,7 @@
    for(const d of targets){
     setStatus('正在確認 '+d.device_id+' 的開鎖請求…');
     try{
-     const response=await fetch('/api/projects/'+encodeURIComponent(d.project_id)+'/devices/'+encodeURIComponent(d.device_id)+'/unlock',{method:'POST',credentials:'same-origin'});
+     const response=await fetch('/api/projects/'+encodeURIComponent(d.project_id)+'/devices/'+encodeURIComponent(d.device_id)+'/unlock',{method:'POST',headers:{'X-iKey-Action':'PHYSICAL_UNLOCK'},credentials:'same-origin'});
      const result=await response.json();
      if(response.status===202&&result.code==='COMMAND_QUEUED')queued=true;else if(!response.ok||result.success===false)failed=true;
      messages.push(d.device_id+'：'+(result.message||result.code||'尚未取得執行回報'));
@@ -121,28 +122,34 @@
  submit.addEventListener('click',async()=>{
   if(serialTestPending||!serialTestEnabled||chosen().length!==1||chosen()[0].can_manage!==true)return;
   const d=chosen()[0];
+  if(unlockPending||!window.confirm('確定要開啟實體鎖 '+d.device_id+' 嗎？'))return;
   serialTestPending=true;
   submit.disabled=true;
-  setStatus('正在建立純序列文字測試指令（不會驅動電子鎖）…');
+  setStatus('正在建立實體開鎖指令…');
   try{
-   const r=await fetch('/api/serial-test/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:d.project_id,device_id:d.device_id})});
+   const r=await fetch('/api/physical-unlock/commands',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:d.project_id,device_id:d.device_id})});
    const data=await r.json();
    if(!r.ok||!data.success)throw Error(data.message||data.code||'建立失敗');
    const id=data.command_id;let previous=data.status;if(id)playSound(previous);
-   setStatus('已建立測試指令，等待 ESP32 印字回報…');
-   for(let i=0;i<16;i++){
+   setStatus('已建立開鎖指令，等待 ESP32 回報…');
+   for(let i=0;i<24;i++){
     await new Promise(resolve=>setTimeout(resolve,2500));
-    const sr=await fetch('/api/serial-test/commands/'+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});
+    const sr=await fetch('/api/physical-unlock/commands/'+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});
     const state=await sr.json();
     if(!sr.ok)throw Error(state.code||'查詢失敗');
+    if(state.status==='completed'){
+     const verified=state.physical_unlock===true&&state.execution_result==='UNLOCK_VERIFIED';
+     playSound(verified?'completed':'unverified');
+     setStatus(verified?'已收到實體開鎖回授':'未確認開鎖，請先檢查現場及回授線');return;
+    }
     if(state.status!==previous){previous=state.status;playSound(previous);}
-    if(state.status==='cancelled'){setStatus('測試指令已取消');return;}
+    if(state.status==='cancelled'){setStatus('開鎖指令已取消');return;}
     if(state.status==='claimed')setStatus('ESP32 已領取指令，等待執行回報…');
-    if(state.status==='completed'){setStatus('ESP32 已回報 TEST_UNLOCK_SUCCESS（僅印字，未通電）');return;}
-    if(state.status==='expired'){setStatus('測試指令逾時，ESP32 未完成回報');return;}
+
+    if(state.status==='expired'){setStatus('開鎖指令逾時，ESP32 未完成回報');return;}
    }
-   playSound('network');setStatus('等待回報逾時，請查看 ESP32 序列監控視窗');
-  }catch(e){playSound('failed');setStatus(e.message==='斷線中，請稍後再試。'?e.message:'測試失敗：'+e.message);}
+   playSound('network');setStatus('等待回報逾時，請先確認實體鎖狀態');
+  }catch(e){playSound('failed');setStatus(e.message==='斷線中，請稍後再試。'?e.message:'無法確認開鎖：'+e.message);}
   finally{serialTestPending=false;update();}
  });
  const renameProject=$('quick-rename-project'),renameDevice=$('quick-rename-device'),renameName=$('quick-rename-name'),renameStatus=$('quick-rename-status');
@@ -190,7 +197,7 @@
   try{
    const response=await fetch('/api/admin/slots/register',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id,device_id,slot_code,slot_number}),cache:'no-store'});
    const result=await response.json();if(!response.ok||result.success!==true)throw Error(result.message||'登錄失敗');
-   registerMessage.textContent='已登錄格位 '+slot_code+'，對應 '+device_id+' 第 '+slot_number+' 格。實體開鎖尚未啟用。';
+   registerMessage.textContent='已登錄格位 '+slot_code+'，對應 '+device_id+' 第 '+slot_number+' 格。';
    slotInput.value=slot_code;verifiedSlot=null;slotOpen.disabled=true;
   }catch(e){registerMessage.textContent='登錄失敗：'+e.message}
  });
@@ -199,7 +206,7 @@
  const slotCode=()=>slotInput.value.trim().toUpperCase();
  const slotMessage=s=>{slotStatus.textContent=s};
  const slotPost=async(path,code)=>{
-  const response=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_code:code}),cache:'no-store'});
+  const response=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(path.endsWith('/unlock')?{'X-iKey-Action':'PHYSICAL_UNLOCK'}:{})},body:JSON.stringify({slot_code:code}),cache:'no-store'});
   const result=await response.json();if(!response.ok||result.success!==true)throw Error(result.message||'操作未完成');
   return result;
  };
@@ -207,11 +214,12 @@
  $('quick-slot-resolve').addEventListener('click',async()=>{
   const code=slotCode();if(!/^[A-Z0-9_-]{4,40}$/.test(code)){slotMessage('請輸入 4～40 位有效格位編號。');return;}
   slotMessage('正在驗證格位與專案管理員權限…');slotOpen.disabled=true;verifiedSlot=null;
-  try{const result=await slotPost('/api/admin/slots/resolve',code);if(code!==slotCode())return;verifiedSlot=result;slotOpen.disabled=slotBusy||result.admin_authorized!==true;slotMessage('已驗證：'+result.project_name+' / '+result.device_id+' / 第 '+result.slot_number+' 格。裝置指令服務尚未啟用，無法實際開鎖。')}
+  try{const result=await slotPost('/api/admin/slots/resolve',code);if(code!==slotCode())return;verifiedSlot=result;slotOpen.disabled=slotBusy||result.admin_authorized!==true;slotMessage('已驗證：'+result.project_name+' / '+result.device_id+' / 第 '+result.slot_number+' 格。請核對後再開鎖。')}
   catch(e){slotMessage('驗證失敗：'+e.message)}
  });
  slotOpen.addEventListener('click',async()=>{
   if(verifiedSlot?.admin_authorized!==true||verifiedSlot.slot_code!==slotCode()||slotBusy)return;
+  if(!window.confirm('確定要開啟實體鎖 '+verifiedSlot.device_id+' 嗎？'))return;
   slotBusy=true;slotOpen.disabled=true;slotMessage('正在由伺服器重新確認管理員權限與指令狀態…');
   try{const result=await slotPost('/api/admin/slots/unlock',slotCode());slotMessage(result.execution_verified===true?'裝置已確認執行':'請求已受理，尚未收到裝置執行回報')}
   catch(e){slotMessage(e.message==='斷線中，請稍後再試。'?e.message:'未開鎖：'+e.message)}

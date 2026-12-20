@@ -140,7 +140,7 @@ function setMode(next) {
   registerNote.hidden = !registering;
   account.maxLength = registering ? 24 : 128;
   account.placeholder = registering ? '例如 ikey_user' : '請輸入帳號';
-  password.minLength = registering ? 8 : 0;
+  password.minLength = registering ? 4 : 0;
   setMessage('');
   updateAvailability();
 }
@@ -174,10 +174,10 @@ form.addEventListener('submit', async event => {
   if(mode==='login')unlockWelcomeAudio();
   const registering = mode === 'register';
   const username = account.value.trim();
-  if (registering && !/^[a-z][a-z0-9_]{3,23}$/.test(username)) return setMessage('帳號須以小寫英文字母開頭，長度 4–24 字元，只能包含小寫英文、數字及底線。', true);
+  if (registering && !/^[a-z][a-z0-9_.]{3,23}$/.test(username)) return setMessage('帳號須以小寫英文字母開頭，長度 4–24 字元，只能包含小寫英文、數字、底線及句點（.）。', true);
   if (registering && (!displayName.value.trim() || displayName.value.length > 80)) return setMessage('請填寫顯示名稱（最多 80 字元）。', true);
   if (!username || !password.value) return setMessage('請輸入帳號與密碼。', true);
-  if (registering && (password.value.length < 8 || password.value.length > 128)) return setMessage('密碼長度須為 8–128 字元。', true);
+  if (registering && (password.value.length < 4 || password.value.length > 128)) return setMessage('密碼長度須為 4–128 字元。', true);
   if (registering && password.value !== confirmPassword.value) return setMessage('兩次密碼不一致。', true);
   // Availability checks are advisory; the server performs all authentication and authorization.
   // Do not block a valid login merely because the separate health probe timed out.
@@ -191,7 +191,15 @@ form.addEventListener('submit', async event => {
     if (!response.ok || !result.success) return setMessage(result.message || '目前無法完成操作。', true);
     password.value = '';
     confirmPassword.value = '';
-    if (registering) setMessage('帳號建立成功，請返回登入頁。');
+    if (registering) {
+      setMode('login');
+      account.value = result.user?.username || username;
+      displayName.value = '';
+      if (password.type !== 'password') document.getElementById('toggle-password').click();
+      if (confirmPassword.type !== 'password') document.getElementById('toggle-confirm').click();
+      setMessage('帳號建立成功，請輸入密碼登入。');
+      password.focus();
+    }
     else {
       setMessage('登入成功。');
       await prepareWelcomeAudio();

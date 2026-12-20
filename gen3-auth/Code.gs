@@ -79,7 +79,7 @@ function execute(action,p) {
  switch(action) {
   case "registerAtomic":return locked(()=>{
    const u=p.user||{},username=String(u.username||"").trim().toLowerCase();
-   if(!/^[a-z][a-z0-9_]{3,23}$/.test(username))throw Error("INVALID_USERNAME");
+   if(!/^[a-z][a-z0-9_.]{3,23}$/.test(username))throw Error("INVALID_USERNAME");
    if(!u.user_id||!/^scrypt:v1:/.test(String(u.password_hash||""))||
       !String(u.display_name||"").trim()||String(u.display_name).length>80||
       u.global_role!=="user"||u.account_status!=="active"||u.username!==username)

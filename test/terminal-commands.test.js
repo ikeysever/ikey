@@ -68,3 +68,4 @@ test('high-risk write verifies password, audits before write, rejects replay and
   assert.equal((await post('commands/step',{plan_id:q.plan_id})).body.result.code,'PREVIEW_STALE');assert.equal(writes.length,1);
  }finally{server.closeAllConnections();server.close();}
 });
+

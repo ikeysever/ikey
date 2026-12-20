@@ -104,3 +104,4 @@ language sql security invoker set search_path='' as $$
  select count(*)::integer from removed
 $$;
 commit;
+
