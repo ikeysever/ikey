@@ -15,3 +15,6 @@ The draft includes allowlisted GET/POST/PUT/PATCH/DELETE, simple aliases, SQL-sh
 ## Review correction
 Fixed the migration dollar-quote/regex serialization defect found by the first incident SQL CI run, tightened mutation result confirmation and transaction rejection reporting, maintenance grant expiration, explicit history pages and post-interruption status checks; added actual local HTTP transport and high-risk authorization tests. Production remains unchanged.
 
+
+## December 20 integration checkpoint
+Merged the latest main into the candidate, retaining LINE group entertainment and private management separation, Web Push feedback priority, and device notification wakeups. Added opt-in group reminders with durable batch IDs, provider result telemetry, and a keyboard/pointer resize splitter. The first integration candidate passed the full 180-test suite and both isolated database schemas; the follow-up UI changes require a fresh CI run and actual browser acceptance. Production cron was verified active once per minute; production migrations have not been applied.
