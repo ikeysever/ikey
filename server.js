@@ -2,6 +2,8 @@
 const express = require('express');
 const path = require('node:path');
 const app = express();
+const terminalEvents=require('./lib/terminal-events');
+app.use(terminalEvents.middleware);
 const adminMonitor=require('./lib/admin-monitor')(app);
 const {requestProjectUnlock} = require('./lib/project-unlock-action');
 const {physicalUnlockUnavailable} = require('./lib/physical-unlock');
@@ -166,6 +168,8 @@ function sameProjectOrigin(req){
 }
 // Project invitations and membership operations use the authenticated project session.
 adminMonitor.mount({store:authStore,requireUser:requireProjectUser});
+terminalEvents.mount(app,requireProjectUser);
+require('./lib/terminal-commands').mountTerminalCommands(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin,store:authStore,terminal:terminalEvents,storage:terminalEvents.storage});
 require('./lib/line-egg-admin-router')(app,{requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 const webPushRuntime=require('./lib/web-push-router').mountWebPush(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
 require('./lib/project-members-router')(app,{store:authStore,requireUser:requireProjectUser,sameOrigin:sameProjectOrigin});
@@ -563,7 +567,7 @@ app.use('/api', (_req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUN
 // Guard management HTML on the server as well as the navigation. Static assets
 // are not authorization boundaries; every management API must verify its own actor.
 const protectedAdminPages = new Set([
-  '/super-admin.html', '/admin-web-push.html', '/admin-egg.html', '/admin-accounts.html', '/admin-accounts-preview.html'
+  '/super-admin.html', '/admin-terminal.html', '/admin-web-push.html', '/admin-egg.html', '/admin-accounts.html', '/admin-accounts-preview.html'
 ]);
 app.use(async (req,res,next)=>{
   if(req.method!=='GET' && req.method!=='HEAD')return next();
@@ -598,3 +602,4 @@ if (require.main === module) {
   app.listen(port, '0.0.0.0', () => console.log('iKey 3.1 API listening on ' + port));
 }
 module.exports = app;
+

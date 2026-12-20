@@ -136,6 +136,8 @@ function createRouter(store) {
       }
       console.info("Gen3 login complete ms",Date.now()-started);
       res.cookie(COOKIE,session.raw,cookieOptions(req));
+      req.terminalActor=updated.username;
+      require("../lib/terminal-events").emit("login",{actor:updated.username,user_id:updated.user_id});
       return res.json({success:true,user:safeUser(updated)});
     } catch(err) {
       // Report only server-controlled error categories; never log credentials, request bodies or database error details.
@@ -174,3 +176,4 @@ function createRouter(store) {
   return router;
 }
 module.exports={createRouter};
+

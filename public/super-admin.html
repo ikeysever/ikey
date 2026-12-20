@@ -31,6 +31,7 @@
 <button class="admin-dashboard-card" id="admin-open-accounts" type="button"><strong>♙ 帳號與權限</strong><small>查詢真實帳號與角色</small></button>
 <button class="admin-dashboard-card" id="monitor-api" type="button"><strong>API 序列監控</strong><small>全系統 API 健康監測</small></button><button class="admin-dashboard-card" id="monitor-unlocks" type="button"><strong>開鎖監控</strong><small>即時指令及執行狀態</small></button><button class="admin-dashboard-card" id="admin-open-announcements" type="button"><strong>▤ 系統公告</strong><small>公告新增、編輯、預覽、優先級與發布狀態</small></button>
 <a class="admin-dashboard-card" href="/admin-web-push.html" style="text-decoration:none"><strong>🔔 Web Push 管理中心</strong><small>裝置、排程、通知範本與發送紀錄</small></a>
+<a class="admin-dashboard-card" href="/admin-terminal.html" style="text-decoration:none"><strong>⌘ iKey Terminal</strong><small>即時事件、API、裝置及推播追蹤（開發預覽）</small></a>
 
 
 
@@ -285,5 +286,5 @@ else{unlockReadError=false;observeUnlocks(d);lastUnlock=d;renderUnlocks(d);}
 el('monitor-status').textContent='最後更新：'+new Date().toLocaleTimeString();
 }catch(e){if(mode===current){el('monitor-status').textContent='監控讀取異常：'+e.message+'（畫面可能為舊資料）';if(current==='unlocks'&&!unlockReadError){unlockReadError=true;notifyUnlock('network','開鎖監控讀取異常');}}}finally{busy=false;el('monitor-status').classList.remove('device-loading');el('monitor-status').setAttribute('aria-busy','false')}}
 function open(m){closeDetail();if(m==='unlocks'){unlockBaseline=false;unlockSeen.clear();}mode=m;lastApi=null;el('api-filters').hidden=m!=='apis';el('unlock-filters').hidden=m!=='unlocks';lastUnlock=null;document.querySelector('.admin-dashboard').hidden=true;region.hidden=false;el('monitor-title').textContent=m==='apis'?'API 序列監控':'開鎖監控';content.replaceChildren();refresh();clearInterval(timer);timer=setInterval(refresh,5000)}
-el('monitor-api').onclick=()=>open('apis');el('monitor-unlocks').onclick=()=>open('unlocks');el('monitor-back').onclick=()=>{closeDetail();mode='';clearInterval(timer);region.hidden=true;document.querySelector('.admin-dashboard').hidden=false};
+el('monitor-api').onclick=()=>open('apis');el('monitor-unlocks').onclick=()=>open('unlocks');const terminalParams=new URLSearchParams(location.search),terminalView=terminalParams.get('terminalView');if(['apis','unlocks'].includes(terminalView)){el(terminalView==='apis'?'api-search':'unlock-search').value=(terminalParams.get('terminalSearch')||'').slice(0,200);open(terminalView);}el('monitor-back').onclick=()=>{closeDetail();mode='';clearInterval(timer);region.hidden=true;document.querySelector('.admin-dashboard').hidden=false};
 })();</script></main></div></body></html>
